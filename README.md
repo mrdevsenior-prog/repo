@@ -19,7 +19,7 @@ Versiones estables verificadas en npm el 13 de noviembre de 2026: Angular **22.2
 - Selector de períodos, filtros adicionales y exportación JSON o Excel de las estadísticas. Navegación entre **Dashboard** y **Eventos**, con la vista y los filtros conservados en la URL.
 - Catálogos de aplicación y prioridad leídos de la colección.
 - Botón visible **Ver detalle** en cada fila, fijado al extremo derecho de la tabla durante el desplazamiento horizontal.
-- **Ver detalle → Editar evento** permite modificar la cuenta, la sesión, la prioridad y la descripción de la operación. La edición usa la revisión del registro para detectar cambios concurrentes.
+- **Ver detalle → Editar evento** abre el documento completo en Extended JSON. Puedes modificar el UID, las fechas, la retención, el mensaje, las listas anidadas y otros campos del evento. También puedes agregar o quitar campos. La edición usa la revisión del registro para detectar cambios concurrentes.
 - Las tablas de arreglos generan sus columnas a partir de todos los elementos y conservan valores nulos, campos dinámicos y listas anidadas. **Documento completo** permite recorrer todos los campos; **JSON** permite consultar y descargar el documento original convertido desde BSON.
 - Se conservan los campos dinámicos de `event_message`, incluidos los dos formatos de `channel_payload_detail` usados por la POC. La trazabilidad presenta las fechas del documento seleccionado; no infiere eventos de otros servicios ni una fecha real de eliminación a partir de `expires_at`.
 - Descarga JSON y Excel (`.xlsx`) de la página actual y del documento seleccionado. El Excel del dashboard incluye el resumen y las cinco series de los resultados filtrados.
@@ -27,7 +27,7 @@ Versiones estables verificadas en npm el 13 de noviembre de 2026: Angular **22.2
 - Estados de carga, error, lista vacía y conexión. Filtros conservados en la URL.
 - Interfaz adaptable, accesible por teclado, con tabla, formularios, selección, diálogo, pestañas y paginador de Angular Material.
 
-El POST envía el evento al producer. La persistencia inicial continúa por el flujo del producer y el consumer, por lo que un envío exitoso puede tardar en aparecer en el dashboard. La edición actualiza un documento existente en la colección MongoDB configurada. Conserva el UID, el identificador de MongoDB, la aplicación, las fechas y la retención.
+El POST envía el evento al producer. La persistencia inicial continúa por el flujo del producer y el consumer, por lo que un envío exitoso puede tardar en aparecer en el dashboard. La edición reemplaza el documento completo en la colección MongoDB configurada, conserva su `_id` e incrementa `edit_revision`. Si cambia el UID, la consulta posterior se realiza con el nuevo UID.
 
 Todo el backend está en un único proyecto Gradle y en `src/main/java/pe/com/scotiabank/tapp/audit/`, incluidas las constantes HTTP, DTOs, mappers, servicios y cliente del producer. Hay una sola clase de inicio, `AuditApplication`, y un solo servidor WebFlux/Netty. Los fuentes y las pruebas de la POC de envío están integrados en ese mismo proyecto.
 
@@ -146,22 +146,14 @@ Dentro de Compose, el destino predeterminado del producer es `http://host.docker
 | `GET /api/v1/audit/health` | Ping real a MongoDB: 200 o 503 |
 | `GET /api/v1/audit/events` | Página de eventos |
 | `GET /api/v1/audit/events/{uid}` | Documento completo; 404 si no existe |
-| `PATCH /api/v1/audit/events/{uid}` | Edita los campos enviados y devuelve el documento actualizado. Devuelve 409 si cambió la revisión. |
+| `GET /api/v1/audit/events/{uid}/editable` | Devuelve `expectedRevision` y `document`, el texto Extended JSON de los campos editables. |
+| `PUT /api/v1/audit/events/{uid}` | Reemplaza el documento y devuelve el evento actualizado. Devuelve 409 por revisión obsoleta o UID duplicado. |
+| `PATCH /api/v1/audit/events/{uid}` | Actualización de campos individuales para clientes existentes. |
 | `GET /api/v1/audit/summary` | Total, aplicaciones, alta prioridad y eventos de hoy |
 | `GET /api/v1/audit/analytics` | Indicadores y series completas por día, aplicación, prioridad, acción y hora |
 | `GET /api/v1/audit/catalogs` | Aplicaciones y prioridades presentes |
 
-Para editar, usa `edit_revision` del detalle como `expectedRevision`. Un evento previo a esta función usa la revisión 0. Envía solo los campos que quieras cambiar. Una prioridad enviada debe ser `LOW`, `MEDIUM` o `HIGH`.
-
-```json
-{
-  "expectedRevision": 0,
-  "accountName": "cuenta-demo",
-  "sessionIdentifier": "sesion-demo",
-  "priority": "HIGH",
-  "description": "Descripción corregida para la prueba"
-}
-```
+Para editar por API, lee primero el recurso `editable` y envía al PUT su `expectedRevision` y el texto `document` completo con tus cambios. El reemplazo guarda los campos que envías y elimina los que hayas quitado. `uid` es obligatorio y único. La API gestiona `_id` y `edit_revision`. Mantén la sintaxis Extended JSON de los campos BSON, por ejemplo `{"$date":"2026-12-03T10:00:00Z"}` para una fecha.
 
 Ejemplo:
 

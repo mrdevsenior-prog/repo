@@ -178,11 +178,7 @@ public class MongoAuditQueryAdapter implements AuditQueryPort {
             .append(
                 "undated",
                 List.of(
-                    new Document(
-                        "$match",
-                        new Document(
-                            "event_timestamp",
-                            new Document("$not", new Document("$type", "date")))),
+                    new Document("$match", compareFieldType("event_timestamp", "$ne", "date")),
                     new Document("$count", "value")));
     Document result =
         collection()
@@ -219,7 +215,7 @@ public class MongoAuditQueryAdapter implements AuditQueryPort {
 
   private List<Document> temporalBuckets(String format) {
     return List.of(
-        new Document("$match", new Document("event_timestamp", new Document("$type", "date"))),
+        new Document("$match", compareFieldType("event_timestamp", "$eq", "date")),
         new Document(
             "$group",
             new Document(
@@ -276,13 +272,18 @@ public class MongoAuditQueryAdapter implements AuditQueryPort {
 
   private List<String> values(String field) {
     return collection()
-        .distinct(field, new Document(field, new Document("$type", "string")), String.class)
+        .distinct(field, compareFieldType(field, "$eq", "string"), String.class)
         .maxTime(5, TimeUnit.SECONDS)
         .into(new ArrayList<>())
         .stream()
         .filter(value -> !value.isBlank())
         .sorted()
         .toList();
+  }
+
+  private static Document compareFieldType(String field, String comparison, String type) {
+    return new Document(
+        "$expr", new Document(comparison, List.of(new Document("$type", "$" + field), type)));
   }
 
   private Bson filter(AuditSearch search) {
@@ -318,7 +319,7 @@ public class MongoAuditQueryAdapter implements AuditQueryPort {
   }
 
   private AuditEvent toEvent(Document doc) {
-    Document message = doc.get("event_message", Document.class);
+    Document message = doc.get("event_message") instanceof Document value ? value : null;
     return new AuditEvent(
         text(doc, "uid"),
         text(doc, "account_name"),

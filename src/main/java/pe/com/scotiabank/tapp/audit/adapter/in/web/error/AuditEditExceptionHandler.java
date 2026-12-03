@@ -34,7 +34,7 @@ public class AuditEditExceptionHandler {
   @ExceptionHandler(AuditEditConflictException.class)
   ResponseEntity<ApiError> conflict(AuditEditConflictException exception) {
     return ResponseEntity.status(HttpStatus.CONFLICT)
-        .body(new ApiError("EDIT_CONFLICT", exception.getMessage()));
+        .body(new ApiError(exception.reason().name(), exception.getMessage()));
   }
 
   @ExceptionHandler({MongoException.class, DataAccessException.class})

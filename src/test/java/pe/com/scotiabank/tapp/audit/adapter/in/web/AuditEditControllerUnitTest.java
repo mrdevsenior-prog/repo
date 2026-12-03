@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import pe.com.scotiabank.tapp.audit.application.port.out.AuditEditPort;
 import pe.com.scotiabank.tapp.audit.application.service.AuditEditService;
+import pe.com.scotiabank.tapp.audit.domain.AuditEditableDocument;
 import pe.com.scotiabank.tapp.audit.domain.AuditEventEdit;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -36,6 +37,28 @@ class AuditEditControllerUnitTest {
     var request =
         new AuditEditController.EditRequest(NODES.numberNode(0), "nueva.cuenta", null, "LOW", null);
     assertEquals(updated, controller.edit("demo", request).block(TIMEOUT));
+  }
+
+  @Test
+  void loadsCanonicalJsonAndSendsTheCompleteReplacement() {
+    AuditEditableDocument document = new AuditEditableDocument(2, "{\"uid\":\"demo\"}");
+    Map<String, Object> updated = Map.of("uid", "demo", "edit_revision", 3);
+    when(edits.editable("demo")).thenReturn(document);
+    when(edits.replace("demo", document)).thenReturn(updated);
+    assertEquals(document, controller.editable("demo").block(TIMEOUT));
+    var request = new AuditEditController.ReplaceRequest(NODES.numberNode(2), document.document());
+    assertEquals(updated, controller.replace("demo", request).block(TIMEOUT));
+  }
+
+  @Test
+  void rejectsMissingAndBlankReplacementDocuments() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.replace("demo", new AuditEditableDocument(0, null)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> service.replace("demo", new AuditEditableDocument(0, "  ")));
+    verifyNoInteractions(edits);
   }
 
   @ParameterizedTest

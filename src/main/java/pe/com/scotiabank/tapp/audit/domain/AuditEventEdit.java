@@ -12,9 +12,7 @@ public record AuditEventEdit(
       Map.of("LOW", "00", "MEDIUM", "10", "HIGH", "20");
 
   public void validate() {
-    if (expectedRevision == null || expectedRevision < 0 || expectedRevision == Long.MAX_VALUE) {
-      throw new IllegalArgumentException("La revisión del evento debe ser un entero válido.");
-    }
+    validateRevision(expectedRevision);
     if (accountName == null && sessionIdentifier == null
         && priority == null && description == null) {
       throw new IllegalArgumentException("Indica al menos un campo para actualizar.");
@@ -29,6 +27,12 @@ public record AuditEventEdit(
 
   public String priorityCode() {
     return PRIORITY_CODES.get(priority);
+  }
+
+  public static void validateRevision(Long revision) {
+    if (revision == null || revision < 0 || revision == Long.MAX_VALUE) {
+      throw new IllegalArgumentException("La revisión del evento debe ser un entero válido.");
+    }
   }
 
   private static void validateLength(String value, int maximum, String label) {

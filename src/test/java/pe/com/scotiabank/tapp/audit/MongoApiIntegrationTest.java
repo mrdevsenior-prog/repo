@@ -3,6 +3,7 @@ package pe.com.scotiabank.tapp.audit;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -20,6 +21,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import org.bson.Document;
+import org.bson.json.JsonMode;
+import org.bson.json.JsonWriterSettings;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +50,8 @@ class MongoApiIntegrationTest {
   private static final String DATABASE =
       "audit_query_test_" + UUID.randomUUID().toString().replace("-", "");
   private static final String COLLECTION = "tapp_audit_events";
+  private static final JsonWriterSettings EXTENDED_JSON =
+      JsonWriterSettings.builder().outputMode(JsonMode.EXTENDED).build();
   private final HttpClient http =
       HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
   @Autowired MongoTemplate mongo;
@@ -204,6 +209,119 @@ class MongoApiIntegrationTest {
         () -> assertEquals(400, invalid.statusCode()),
         () -> assertEquals(404, missing.statusCode()),
         () -> assertFalse(json("/events/uid-1").containsKey("edit_revision")));
+  }
+
+  @Test
+  void replacesTheEntireEventAndPreservesItsBsonIdentityAndTypes() throws Exception {
+    long sequence = 9_007_199_254_740_993L;
+    mongo.getCollection(COLLECTION)
+        .updateOne(
+            new Document("uid", "uid-1"), new Document("$set", new Document("sequence", sequence)));
+
+    Document editable = json("/events/uid-1/editable");
+    Document replacement = Document.parse(editable.getString("document"));
+    Date originalLogTimestamp = replacement.getDate("log_timestamp");
+    assertAll(
+        () -> assertEquals(0L, ((Number) editable.get("expectedRevision")).longValue()),
+        () -> assertFalse(replacement.containsKey("_id")),
+        () -> assertFalse(replacement.containsKey("edit_revision")),
+        () -> assertEquals(sequence, replacement.getLong("sequence")),
+        () -> assertEquals(Date.from(Instant.parse("2026-11-13T16:00:00Z")), originalLogTimestamp));
+
+    replacement.remove("session_identifier");
+    replacement.put("uid", "uid-reemplazado");
+    Date changedEventTimestamp = Date.from(Instant.parse("2026-11-13T17:45:00Z"));
+    replacement.put("event_timestamp", changedEventTimestamp);
+    replacement.put("origen_adicional", new Document("sistema", "demo"));
+    Document message = replacement.get("event_message", Document.class);
+    message.put("app_code", "B3QX");
+    message.get("channel_payload_header", Document.class)
+        .put(
+            "channel_payload_detail",
+            List.of(new Document("key", "amount").append("value", "875.50")));
+
+    HttpResponse<String> response = replace("uid-1", 0, replacement.toJson(EXTENDED_JSON));
+    assertEquals(200, response.statusCode(), response.body());
+    Document updated = Document.parse(response.body());
+    Document stored =
+        mongo.getCollection(COLLECTION).find(new Document("uid", "uid-reemplazado")).first();
+    assertNotNull(stored);
+    assertAll(
+        () -> assertEquals(new ObjectId("000000000000000000000001"), stored.getObjectId("_id")),
+        () -> assertEquals(changedEventTimestamp, stored.getDate("event_timestamp")),
+        () -> assertEquals(originalLogTimestamp, stored.getDate("log_timestamp")),
+        () -> assertEquals(sequence, stored.getLong("sequence")),
+        () -> assertFalse(stored.containsKey("session_identifier")),
+        () -> assertEquals(replacement.get("origen_adicional"), stored.get("origen_adicional")),
+        () -> assertEquals(message, stored.get("event_message")),
+        () -> assertEquals(1L, ((Number) stored.get("edit_revision")).longValue()),
+        () -> assertEquals("2026-11-13T17:45:00Z", updated.getString("event_timestamp")),
+        () -> assertEquals(updated, json("/events/uid-reemplazado")),
+        () -> assertEquals(404, get("/events/uid-1").statusCode()));
+  }
+
+  @Test
+  void completeReplacementRejectsAnOutdatedRevision() throws Exception {
+    Document editable = json("/events/uid-1/editable");
+    Document draft = Document.parse(editable.getString("document"));
+    draft.put("account_name", "demo.revisado");
+    HttpResponse<String> saved = replace("uid-1", 0, draft.toJson(EXTENDED_JSON));
+    assertEquals(200, saved.statusCode(), saved.body());
+
+    HttpResponse<String> stale = replace("uid-1", 0, editable.getString("document"));
+    Document latest = json("/events/uid-1/editable");
+    assertAll(
+        () -> assertEquals(409, stale.statusCode()),
+        () -> assertEquals("EDIT_CONFLICT", Document.parse(stale.body()).getString("code")),
+        () -> assertEquals(1L, ((Number) latest.get("expectedRevision")).longValue()),
+        () ->
+            assertEquals(
+                "demo.revisado",
+                Document.parse(latest.getString("document")).getString("account_name")));
+  }
+
+  @Test
+  void completeReplacementRejectsDuplicateUidAndTechnicalFields() throws Exception {
+    final Document original = json("/events/uid-1");
+    Document draft = Document.parse(json("/events/uid-1/editable").getString("document"));
+    draft.put("uid", "uid-2");
+    HttpResponse<String> duplicate = replace("uid-1", 0, draft.toJson(EXTENDED_JSON));
+    assertEquals(409, duplicate.statusCode());
+    assertEquals("DUPLICATE_UID", Document.parse(duplicate.body()).getString("code"));
+
+    draft.put("uid", "uid-1");
+    for (String field : List.of("_id", "edit_revision")) {
+      draft.put(field, 123);
+      assertEquals(400, replace("uid-1", 0, draft.toJson(EXTENDED_JSON)).statusCode(), field);
+      draft.remove(field);
+    }
+    assertEquals(400, replace("uid-1", 0, "{").statusCode());
+    assertEquals(original, json("/events/uid-1"));
+    assertEquals(404, get("/events/absent/editable").statusCode());
+  }
+
+  @Test
+  void keepsQueriesWorkingWhenTheEditedEventUsesDifferentFieldTypes() throws Exception {
+    Document editable = json("/events/uid-1/editable");
+    Document draft = Document.parse(editable.getString("document"));
+    draft.put("event_message", "Mensaje de un formato anterior");
+    draft.put("event_timestamp", List.of(Date.from(Instant.parse("2026-11-13T16:00:00Z"))));
+    draft.put("event_priority", List.of("SOLO_ARREGLO", 42));
+
+    HttpResponse<String> result = replace("uid-1", 0, draft.toJson(EXTENDED_JSON));
+    assertEquals(200, result.statusCode(), result.body());
+    Document events = json("/events?q=uid-1");
+    Document event = events.getList("items", Document.class).getFirst();
+    Document analytics = json("/analytics");
+    Document catalogs = json("/catalogs");
+    assertAll(
+        () -> assertEquals("uid-1", event.getString("uid")),
+        () -> assertEquals("", event.getString("description")),
+        () -> assertNull(event.get("eventTimestamp")),
+        () -> assertEquals(1, ((Number) analytics.get("undated")).intValue()),
+        () ->
+            assertEquals(
+                List.of("HIGH", "LOW", "NORMAL"), catalogs.getList("priorities", String.class)));
   }
 
   @Test
@@ -369,6 +487,19 @@ class MongoApiIntegrationTest {
             .header("Content-Type", "application/json")
             .timeout(Duration.ofSeconds(15))
             .method("PATCH", HttpRequest.BodyPublishers.ofString(changes.toJson()))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  private HttpResponse<String> replace(String uid, long revision, String replacement)
+      throws Exception {
+    String request =
+        new Document("expectedRevision", revision).append("document", replacement).toJson();
+    return http.send(
+        HttpRequest.newBuilder(URI.create(base() + "/api/v1/audit/events/" + uid))
+            .header("Content-Type", "application/json")
+            .timeout(Duration.ofSeconds(15))
+            .PUT(HttpRequest.BodyPublishers.ofString(request))
             .build(),
         HttpResponse.BodyHandlers.ofString());
   }

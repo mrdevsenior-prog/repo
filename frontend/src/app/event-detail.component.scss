@@ -28,8 +28,10 @@ pre { font-family: 'Cascadia Code', Consolas, monospace; background: var(--audit
 .detail-error { padding: 30px 12px; text-align: center; color: var(--audit-danger); font-size: 12px; }
 .detail-error p { line-height: 1.7; }
 .edit-content { padding: 16px 0 20px; }
-.edit-form .edit-wide { grid-column: 1 / -1; }
-.edit-form textarea { resize: vertical; }
+.edit-help { color: var(--audit-text-muted); font-size: 13px; line-height: 1.55; margin: 0 0 15px; }
+.edit-help code { color: var(--audit-text); }
+.edit-form { display: block; width: 100%; }
+.edit-form .document-editor { min-height: clamp(16rem, 42vh, 30rem); font: 13px/1.5 'Cascadia Code', Consolas, monospace; tab-size: 2; resize: vertical; }
 .edit-alert { display: flex; align-items: flex-start; gap: 9px; background: var(--audit-danger-soft); color: var(--audit-danger); border-radius: 8px; padding: 11px 12px; margin-bottom: 15px; }
 .edit-alert p { margin: 0; line-height: 1.5; }
 .edit-alert button { margin-top: 9px; }
@@ -45,7 +47,5 @@ mat-dialog-actions { padding: 13px 22px !important; border-top: 1px solid var(--
   .detail-form mat-form-field { font-size: 10px; }
   .session-line { flex-wrap: wrap; gap: 5px; }
   .edit-status { margin-inline: 15px; }
-  .edit-form { grid-template-columns: minmax(0, 1fr); }
-  .edit-form mat-form-field { font-size: 13px; }
   mat-dialog-actions { padding: 12px 15px !important; }
 }

@@ -125,13 +125,17 @@ class MongoAuditQueryAdapterUnitTest {
   void handlesMissingFieldsAndAllSupportedTimestampRepresentations() {
     rows.add(new Document());
     rows.add(new Document("event_timestamp", Instant.EPOCH));
-    rows.add(new Document("event_timestamp", "legacy-date").append("account_name", 123));
+    rows.add(
+        new Document("event_timestamp", "legacy-date")
+            .append("account_name", 123)
+            .append("event_message", "Mensaje conservado como texto"));
     AuditPage page = adapter.search(search("", "", "", null, null, "asc"));
     assertEquals("", page.items().getFirst().description());
     assertNull(page.items().getFirst().eventTimestamp());
     assertEquals(Instant.EPOCH, page.items().get(1).eventTimestamp());
     assertNull(page.items().get(2).eventTimestamp());
     assertEquals("123", page.items().get(2).accountName());
+    assertEquals("", page.items().get(2).description());
     verify(find).sort(new Document("event_timestamp", 1).append("_id", 1));
   }
 

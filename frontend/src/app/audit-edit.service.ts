@@ -1,23 +1,24 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 
-export type AuditEditPriority = 'LOW' | 'MEDIUM' | 'HIGH';
-
-export interface AuditEventPatch {
+export interface AuditEditableDocument {
   expectedRevision: number;
-  accountName?: string;
-  sessionIdentifier?: string;
-  priority?: AuditEditPriority;
-  description?: string;
+  document: string;
 }
 
 @Injectable({ providedIn: 'root' })
 export class AuditEditService {
   private readonly http = inject(HttpClient);
 
-  update(uid: string, patch: AuditEventPatch) {
-    return this.http.patch<Record<string, unknown>>(
-      `/api/v1/audit/events/${encodeURIComponent(uid)}`, patch,
-    );
+  editable(uid: string) {
+    return this.http.get<AuditEditableDocument>(`${this.eventPath(uid)}/editable`);
+  }
+
+  replace(uid: string, body: AuditEditableDocument) {
+    return this.http.put<Record<string, unknown>>(this.eventPath(uid), body);
+  }
+
+  private eventPath(uid: string): string {
+    return `/api/v1/audit/events/${encodeURIComponent(uid)}`;
   }
 }
