@@ -1,6 +1,6 @@
 # Audit Monolith: Log Audit y dashboard MongoDB
 
-Envío de eventos a la API del producer Log Audit y consulta de los eventos que la POC almacena en MongoDB. Angular, Angular Material, el API de consulta y el envío se empaquetan dentro del mismo JAR de Spring Boot: una aplicación, un puerto y un despliegue. El navegador consume `/api/v1/audit`; la conexión MongoDB y la URL del producer se configuran en el backend.
+Envío de eventos al producer Log Audit, consulta y edición de registros de la POC en MongoDB. Angular, Angular Material y las API de envío, consulta y edición se empaquetan en un JAR de Spring Boot. El navegador consume `/api/v1/audit`. La conexión a MongoDB y la URL del producer se configuran en el backend.
 
 Versiones estables verificadas en npm el 13 de noviembre de 2026: Angular **22.2.6**, Angular Material/CDK **22.2.7**, CLI/build **22.2.7** y TypeScript **6.0.x**, fijadas mediante `package-lock.json`. Backend: Java **25**, Spring Boot **4.0.9** y Gradle Wrapper **9.1.0**, siguiendo la POC existente.
 
@@ -16,17 +16,18 @@ Versiones estables verificadas en npm el 13 de noviembre de 2026: Angular **22.2
 - Resúmenes calculados sobre todos los resultados filtrados, no solo la página visible.
 - Dashboard inicial de los últimos siete días con indicadores de volumen, aplicaciones, alta prioridad y actividad de hoy.
 - Cinco gráficos calculados en MongoDB: barras de actividad diaria, distribución de prioridades, ranking de aplicaciones, acciones y distribución por hora. Pulsar un día, una prioridad o una aplicación aplica ese filtro a indicadores, gráficos y eventos.
-- Selector de períodos, filtros adicionales desplegables y exportación JSON de las estadísticas. Navegación entre **Dashboard** y **Eventos**, con la vista y los filtros conservados en la URL.
+- Selector de períodos, filtros adicionales y exportación JSON o Excel de las estadísticas. Navegación entre **Dashboard** y **Eventos**, con la vista y los filtros conservados en la URL.
 - Catálogos de aplicación y prioridad leídos de la colección.
 - Botón visible **Ver detalle** en cada fila, fijado al extremo derecho de la tabla durante el desplazamiento horizontal.
-- Detalle compacto en tres pestañas: **Detalle**, **Documento completo** y **JSON**. La primera muestra un formulario de solo lectura con usuario, aplicación, operación, prioridad, fecha del evento y fecha de registro, además de la sesión y las listas del documento en tablas de Angular Material.
+- **Ver detalle → Editar evento** permite modificar la cuenta, la sesión, la prioridad y la descripción de la operación. La edición usa la revisión del registro para detectar cambios concurrentes.
 - Las tablas de arreglos generan sus columnas a partir de todos los elementos y conservan valores nulos, campos dinámicos y listas anidadas. **Documento completo** permite recorrer todos los campos; **JSON** permite consultar y descargar el documento original convertido desde BSON.
 - Se conservan los campos dinámicos de `event_message`, incluidos los dos formatos de `channel_payload_detail` usados por la POC. La trazabilidad presenta las fechas del documento seleccionado; no infiere eventos de otros servicios ni una fecha real de eliminación a partir de `expires_at`.
-- Descarga JSON de la página actual y del documento seleccionado.
+- Descarga JSON y Excel (`.xlsx`) de la página actual y del documento seleccionado. El Excel del dashboard incluye el resumen y las cinco series de los resultados filtrados.
+- Tema claro y oscuro, con selección guardada en el navegador y los recursos de marca incluidos en la aplicación.
 - Estados de carga, error, lista vacía y conexión. Filtros conservados en la URL.
 - Interfaz adaptable, accesible por teclado, con tabla, formularios, selección, diálogo, pestañas y paginador de Angular Material.
 
-El dashboard y los endpoints de consulta son de solo lectura sobre MongoDB. El endpoint de envío hace POST al producer; no inserta directamente en MongoDB ni consume Kafka. La persistencia continúa por el flujo existente del producer y el consumer, por lo que un envío exitoso puede tardar en aparecer en el dashboard. La aplicación no crea índices, colecciones ni datos al iniciar, ni cambia TTL o retención.
+El POST envía el evento al producer. La persistencia inicial continúa por el flujo del producer y el consumer, por lo que un envío exitoso puede tardar en aparecer en el dashboard. La edición actualiza un documento existente en la colección MongoDB configurada. Conserva el UID, el identificador de MongoDB, la aplicación, las fechas y la retención.
 
 Todo el backend está en un único proyecto Gradle y en `src/main/java/pe/com/scotiabank/tapp/audit/`, incluidas las constantes HTTP, DTOs, mappers, servicios y cliente del producer. Hay una sola clase de inicio, `AuditApplication`, y un solo servidor WebFlux/Netty. Los fuentes y las pruebas de la POC de envío están integrados en ese mismo proyecto.
 
@@ -145,9 +146,22 @@ Dentro de Compose, el destino predeterminado del producer es `http://host.docker
 | `GET /api/v1/audit/health` | Ping real a MongoDB: 200 o 503 |
 | `GET /api/v1/audit/events` | Página de eventos |
 | `GET /api/v1/audit/events/{uid}` | Documento completo; 404 si no existe |
+| `PATCH /api/v1/audit/events/{uid}` | Edita los campos enviados y devuelve el documento actualizado. Devuelve 409 si cambió la revisión. |
 | `GET /api/v1/audit/summary` | Total, aplicaciones, alta prioridad y eventos de hoy |
 | `GET /api/v1/audit/analytics` | Indicadores y series completas por día, aplicación, prioridad, acción y hora |
 | `GET /api/v1/audit/catalogs` | Aplicaciones y prioridades presentes |
+
+Para editar, usa `edit_revision` del detalle como `expectedRevision`. Un evento previo a esta función usa la revisión 0. Envía solo los campos que quieras cambiar. Una prioridad enviada debe ser `LOW`, `MEDIUM` o `HIGH`.
+
+```json
+{
+  "expectedRevision": 0,
+  "accountName": "cuenta-demo",
+  "sessionIdentifier": "sesion-demo",
+  "priority": "HIGH",
+  "description": "Descripción corregida para la prueba"
+}
+```
 
 Ejemplo:
 
@@ -213,7 +227,7 @@ Reportes generados:
 
 La suite completa contiene 389 casos: 175 unitarios, 205 de integración y nueve de arquitectura. Se retiraron las pruebas de los adaptadores y arranques duplicados al consolidar los proyectos. `build` ejecuta esa suite y además la tarea unitaria separada para verificar su cobertura.
 
-### Verificación realizada en esta entrega
+### Verificación de la versión base
 
 - `build` completo: instalación reproducible, compilación de Angular y empaquetado del JAR correctos.
 - Consulta: 8 pruebas de validación de búsqueda y 17 HTTP contra MongoDB 8.0 real, además de las unitarias de servicio, adaptador MongoDB, controladores y errores. Se utiliza una instancia de prueba en el puerto 27028, separada del MongoDB existente en 27017.
@@ -306,7 +320,7 @@ domain/
     AuditResult.java
 ```
 
-El inventario contiene 38 archivos Java de producción en el mismo `src`, una herramienta de carga demo y 20 archivos Java de pruebas. `AuditSubmissionController` importa directamente `pe.com.scotiabank.tapp.audit.adapter.common.http.AuditHttpHeaderConstants`, disponible en ese mismo árbol de fuentes.
+El inventario contiene el código Java de producción, las pruebas y la herramienta de carga demo en el mismo `src`. `AuditSubmissionController` importa directamente `pe.com.scotiabank.tapp.audit.adapter.common.http.AuditHttpHeaderConstants`, disponible en ese mismo árbol de fuentes.
 
 El controlador de consulta depende de `AuditQueryUseCase`, cuyo servicio utiliza `AuditQueryPort`, implementado por el adaptador MongoDB. El controlador de envío depende de `SubmitAuditUseCase`, cuyo servicio utiliza `SendAuditPort`, implementado por `AuditApiClient`. Estas capas son paquetes dentro del mismo proyecto.
 

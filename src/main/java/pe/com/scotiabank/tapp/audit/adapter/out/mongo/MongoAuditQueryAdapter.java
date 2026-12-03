@@ -15,9 +15,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.Date;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,8 +24,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.bson.Document;
 import org.bson.conversions.Bson;
-import org.bson.types.Decimal128;
-import org.bson.types.ObjectId;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.stereotype.Repository;
@@ -140,7 +136,7 @@ public class MongoAuditQueryAdapter implements AuditQueryPort {
   @Override
   public Optional<Map<String, Object>> findByUid(String uid) {
     Document event = collection().find(eq("uid", uid)).maxTime(5, TimeUnit.SECONDS).first();
-    return Optional.ofNullable(event).map(this::jsonDocument);
+    return Optional.ofNullable(event).map(MongoAuditDocumentJson::from);
   }
 
   @Override
@@ -359,35 +355,5 @@ public class MongoAuditQueryAdapter implements AuditQueryPort {
     return values == null || values.isEmpty()
         ? 0
         : ((Number) values.getFirst().get("value")).longValue();
-  }
-
-  private Map<String, Object> jsonDocument(Map<String, ?> document) {
-    Map<String, Object> output = new LinkedHashMap<>();
-    document.forEach((key, value) -> output.put(key, jsonValue(value)));
-    return output;
-  }
-
-  private Object jsonValue(Object value) {
-    if (value instanceof ObjectId id) {
-      return id.toHexString();
-    }
-    if (value instanceof Date date) {
-      return date.toInstant().toString();
-    }
-    if (value instanceof Decimal128 decimal) {
-      return decimal.toString();
-    }
-    if (value instanceof Map<?, ?> map) {
-      Map<String, Object> output = new LinkedHashMap<>();
-      map.forEach((key, item) -> output.put(key.toString(), jsonValue(item)));
-      return output;
-    }
-    if (value instanceof List<?> list) {
-      return list.stream().map(this::jsonValue).toList();
-    }
-    if (value instanceof byte[] bytes) {
-      return Base64.getEncoder().encodeToString(bytes);
-    }
-    return value;
   }
 }

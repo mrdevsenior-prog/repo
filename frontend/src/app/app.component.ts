@@ -18,17 +18,20 @@ import { AuditApiService, AuditAnalytics, AuditCatalogs, AuditEvent, AuditPage, 
 import { EventDetailComponent } from './event-detail.component';
 import { IconComponent } from './icon.component';
 import { AuditDashboardComponent } from './audit-dashboard.component';
+import { AuditExcelButtonComponent } from './audit-excel-button.component';
+import { AuditThemeService } from './audit-theme.service';
 
 @Component({
   selector: 'app-root',
   standalone: true,
   imports: [DatePipe, DecimalPipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule,
     MatInputModule, MatPaginatorModule, MatProgressBarModule, MatSelectModule, MatSortModule,
-    MatTableModule, MatTooltipModule, IconComponent, AuditDashboardComponent],
+    MatTableModule, MatTooltipModule, IconComponent, AuditDashboardComponent, AuditExcelButtonComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss',
 })
 export class AppComponent {
+  readonly theme = inject(AuditThemeService);
   private readonly api = inject(AuditApiService);
   private readonly dialog = inject(MatDialog);
   private readonly destroyRef = inject(DestroyRef);
@@ -153,9 +156,16 @@ export class AppComponent {
 
   open(event: AuditEvent): void {
     if (!event.uid) return;
-    this.dialog.open(EventDetailComponent, {
+    const dialog = this.dialog.open(EventDetailComponent, {
       data: { uid: event.uid }, width: '720px', maxWidth: 'calc(100vw - 24px)',
       maxHeight: '92vh', autoFocus: 'first-tabbable',
+    });
+    const detail = dialog.componentInstance;
+    dialog.afterClosed().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if (detail.updated()) {
+        this.pageIndex = 0;
+        this.refresh();
+      }
     });
   }
 

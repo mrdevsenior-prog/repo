@@ -1,14 +1,55 @@
 <header class="detail-header">
-  <div><div class="eyebrow">CONSULTA DE AUDITORÍA</div><h2 mat-dialog-title>Detalle del evento</h2></div>
-  <button mat-icon-button mat-dialog-close aria-label="Cerrar detalle"><app-icon name="close" /></button>
+  <div><div class="eyebrow">EVENTO DE AUDITORÍA</div><h2 mat-dialog-title>{{ editing() ? 'Editar evento' : 'Detalle del evento' }}</h2></div>
+  <button mat-icon-button mat-dialog-close [disabled]="saving()" aria-label="Cerrar detalle"><app-icon name="close" /></button>
 </header>
 <div class="uid-row"><span class="mono" [title]="data.uid">{{ data.uid }}</span><button mat-icon-button (click)="copyUid()" matTooltip="Copiar identificador" aria-label="Copiar UID"><app-icon [name]="copied() ? 'check' : 'copy'" /></button></div>
 @if (copyError()) { <p class="copy-message" role="status">No se pudo copiar. Puedes seleccionar el identificador.</p> }
-@if (loading()) { <mat-progress-bar mode="indeterminate" aria-label="Cargando detalle" /> }
+@if (editStatus()) { <p class="edit-status" role="status"><app-icon name="check" />{{ editStatus() }}</p> }
+@if (loading() || saving()) { <mat-progress-bar mode="indeterminate" [attr.aria-label]="saving() ? 'Guardando evento' : 'Cargando detalle'" /> }
 
 <mat-dialog-content>
   @if (error()) { <div class="detail-error" role="alert"><app-icon name="alert" /><p>{{ error() }}</p><button mat-stroked-button (click)="load()">Reintentar</button></div> }
-  @if (event()) {
+  @if (editing()) {
+    <div class="edit-content">
+      @if (editError()) {
+        <div class="edit-alert" role="alert">
+          <app-icon name="alert" />
+          <div>
+            <p>{{ editError() }}</p>
+            @if (conflicted()) {
+              <button mat-stroked-button type="button" (click)="load(true)" [disabled]="loading()">Cargar versión reciente</button>
+            }
+          </div>
+        </div>
+      }
+      <form class="detail-form edit-form" [formGroup]="editForm" (ngSubmit)="save()" aria-label="Edición del evento" [attr.aria-busy]="saving() || loading()">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Usuario / cuenta</mat-label>
+          <input #editAccount matInput formControlName="accountName" [readonly]="saving() || loading()" />
+          <mat-error>Introduce hasta 120 caracteres.</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>Sesión</mat-label>
+          <input matInput formControlName="sessionIdentifier" [readonly]="saving() || loading()" />
+          <mat-error>Introduce hasta 120 caracteres.</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="edit-wide">
+          <mat-label>Prioridad</mat-label>
+          <mat-select formControlName="priority">
+            @if (legacyPriority()) { <mat-option value="">Conservar ({{ text('event_priority') }})</mat-option> }
+            <mat-option value="LOW">Baja</mat-option>
+            <mat-option value="MEDIUM">Media</mat-option>
+            <mat-option value="HIGH">Alta</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="edit-wide">
+          <mat-label>Descripción de la operación</mat-label>
+          <textarea matInput formControlName="description" rows="4" [readonly]="saving() || loading()"></textarea>
+          <mat-error>Introduce hasta 500 caracteres.</mat-error>
+        </mat-form-field>
+      </form>
+    </div>
+  } @else if (event()) {
     <mat-tab-group animationDuration="0ms" dynamicHeight>
       <mat-tab label="Detalle">
         <div class="tab-content">
@@ -40,4 +81,16 @@
   }
 </mat-dialog-content>
 
-<mat-dialog-actions align="end"><span class="footer-note"><app-icon name="shield" /> Solo lectura</span><button mat-button mat-dialog-close>Cerrar</button><button mat-flat-button (click)="download()" [disabled]="!event()"><app-icon name="download" /> Descargar JSON</button></mat-dialog-actions>
+<mat-dialog-actions align="end">
+  @if (editing()) {
+    <button mat-button type="button" (click)="cancelEditing()" [disabled]="saving() || loading()">Cancelar</button>
+    <button mat-flat-button type="button" (click)="save()" [disabled]="saving() || loading() || conflicted() || editForm.invalid || !hasEdits()">
+      {{ saving() ? 'Guardando…' : 'Guardar cambios' }}
+    </button>
+  } @else {
+    <button mat-button mat-dialog-close>Cerrar</button>
+    <button mat-stroked-button type="button" (click)="download()" [disabled]="!event() || loading()"><app-icon name="download" /> JSON</button>
+    <app-audit-excel-button [source]="{ kind: 'event', data: event(), uid: data.uid }" label="Excel" [disabled]="!event() || loading()" />
+    <button #editAction mat-flat-button type="button" (click)="startEditing()" [disabled]="!event() || loading() || !!error()">Editar evento</button>
+  }
+</mat-dialog-actions>

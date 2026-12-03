@@ -161,6 +161,52 @@ class MongoApiIntegrationTest {
   }
 
   @Test
+  void editsExistingEventAndRejectsStaleClient() throws Exception {
+    HttpResponse<String> response =
+        patch(
+            "uid-1",
+            new Document("expectedRevision", 0)
+                .append("accountName", "demo.corregido")
+                .append("sessionIdentifier", "")
+                .append("priority", "LOW")
+                .append("description", "Operación corregida"));
+    assertEquals(200, response.statusCode(), response.body());
+    Document updated = Document.parse(response.body());
+    var message = updated.get("event_message", Document.class);
+    assertAll(
+        () -> assertEquals("uid-1", updated.getString("uid")),
+        () -> assertEquals("000000000000000000000001", updated.getString("_id")),
+        () -> assertEquals("2026-11-13T16:00:00Z", updated.getString("event_timestamp")),
+        () -> assertEquals("demo.corregido", updated.getString("account_name")),
+        () -> assertEquals("", updated.getString("session_identifier")),
+        () -> assertEquals("00", updated.getString("event_priority_code")),
+        () -> assertEquals("TAPP", message.getString("app_code")),
+        () -> assertEquals("Operación corregida", message.getString("app_operation_description")),
+        () -> assertTrue(
+            message.get("channel_payload_header", Document.class).containsKey("dynamic")),
+        () -> assertEquals(1L, ((Number) updated.get("edit_revision")).longValue()),
+        () -> assertEquals(updated, json("/events/uid-1")));
+
+    HttpResponse<String> stale =
+        patch("uid-1", new Document("expectedRevision", 0).append("description", "Desactualizada"));
+    assertEquals(409, stale.statusCode());
+    assertEquals("EDIT_CONFLICT", Document.parse(stale.body()).getString("code"));
+    assertEquals(updated, json("/events/uid-1"));
+  }
+
+  @Test
+  void rejectsInvalidEditsAndReturnsNotFoundForMissingEvents() throws Exception {
+    HttpResponse<String> invalid =
+        patch("uid-1", new Document("expectedRevision", 0).append("priority", "INVALIDA"));
+    HttpResponse<String> missing =
+        patch("absent", new Document("expectedRevision", 0).append("accountName", "demo"));
+    assertAll(
+        () -> assertEquals(400, invalid.statusCode()),
+        () -> assertEquals(404, missing.statusCode()),
+        () -> assertFalse(json("/events/uid-1").containsKey("edit_revision")));
+  }
+
+  @Test
   void validatesParametersAndDoesNotExposeExceptions() throws Exception {
     for (String path :
         List.of(
@@ -313,6 +359,16 @@ class MongoApiIntegrationTest {
         HttpRequest.newBuilder(URI.create(base() + "/api/v1/audit" + path))
             .timeout(Duration.ofSeconds(15))
             .GET()
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  private HttpResponse<String> patch(String uid, Document changes) throws Exception {
+    return http.send(
+        HttpRequest.newBuilder(URI.create(base() + "/api/v1/audit/events/" + uid))
+            .header("Content-Type", "application/json")
+            .timeout(Duration.ofSeconds(15))
+            .method("PATCH", HttpRequest.BodyPublishers.ofString(changes.toJson()))
             .build(),
         HttpResponse.BodyHandlers.ofString());
   }

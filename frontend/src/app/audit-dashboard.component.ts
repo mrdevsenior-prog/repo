@@ -3,12 +3,17 @@ import { Component, computed, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AuditAnalytics, CountBucket, downloadJson } from './audit-api.service';
+import { AuditExcelButtonComponent } from './audit-excel-button.component';
 import { IconComponent } from './icon.component';
+
+const priorityPaletteIndexes = new Map([
+  ['CRITICAL', 0], ['HIGH', 1], ['MEDIUM', 2], ['NORMAL', 3], ['LOW', 4], ['INFO', 5],
+]);
 
 @Component({
   selector: 'app-audit-dashboard',
   standalone: true,
-  imports: [DecimalPipe, MatButtonModule, MatTooltipModule, IconComponent],
+  imports: [DecimalPipe, MatButtonModule, MatTooltipModule, IconComponent, AuditExcelButtonComponent],
   templateUrl: './audit-dashboard.component.html',
   styleUrl: './audit-dashboard.component.scss',
 })
@@ -20,7 +25,10 @@ export class AuditDashboardComponent {
   readonly prioritySelected = output<string>();
   readonly daySelected = output<string>();
   readonly retry = output<void>();
-  readonly palette = ['#399c80', '#6a9dbb', '#d2a464', '#8c9ebc', '#8ab8a2', '#a7b7c5'];
+  readonly palette = [
+    'var(--audit-chart-1)', 'var(--audit-chart-2)', 'var(--audit-chart-3)',
+    'var(--audit-chart-4)', 'var(--audit-chart-5)', 'var(--audit-chart-6)',
+  ];
   readonly daily = computed<CountBucket[]>(() => {
     const data = this.data();
     if (!data) return [];
@@ -60,7 +68,7 @@ export class AuditDashboardComponent {
   export(): void { if (this.data()) downloadJson(this.data(), 'audit-dashboard-estadisticas.json'); }
 
   private priorityColor(key: string, index: number): string {
-    return ({ HIGH: '#d4a265', CRITICAL: '#c57370', NORMAL: '#399c80', MEDIUM: '#9f9cc2', LOW: '#8bafc7', INFO: '#6d9fb4' } as Record<string, string>)[key] || this.palette[index % this.palette.length];
+    return this.palette[priorityPaletteIndexes.get(key) ?? (index % this.palette.length)];
   }
 
   private niceMax(buckets: CountBucket[]): number {

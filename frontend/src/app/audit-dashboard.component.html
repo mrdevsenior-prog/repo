@@ -1,5 +1,11 @@
 <section class="dashboard" aria-label="Dashboard estadístico" [attr.aria-busy]="loading()">
-  <div class="section-heading"><div><span class="section-line"></span><h2>Análisis de actividad</h2><span class="section-caption">Tu operación, en perspectiva</span></div><button mat-button (click)="export()" [disabled]="loading() || !data()"><app-icon name="download" /> Exportar estadísticas</button></div>
+  <div class="section-heading">
+    <div><span class="section-line"></span><h2>Análisis de actividad</h2></div>
+    <div class="export-actions">
+      <button mat-button (click)="export()" [disabled]="loading() || !data()"><app-icon name="download" /> JSON</button>
+      <app-audit-excel-button [source]="{ kind: 'analytics', data: data() }" [disabled]="loading()" label="Excel" />
+    </div>
+  </div>
 
   @if (error()) {
     <div class="dashboard-state" role="alert"><app-icon name="alert" /><h3>No se pudieron cargar las estadísticas</h3><p>{{ error() }}</p><button mat-stroked-button (click)="retry.emit()">Reintentar</button></div>
@@ -29,7 +35,7 @@
 
       <article class="chart-card priority-card" aria-labelledby="priority-title">
         <div class="chart-heading"><div><div class="chart-kicker">DISTRIBUCIÓN</div><h3 id="priority-title">Prioridad de eventos</h3><p>Participación en el periodo seleccionado</p></div><span class="chart-mark amber-mark"><app-icon name="shield" /></span></div>
-        <div class="priority-content"><div class="donut"><svg viewBox="0 0 160 160" role="img" [attr.aria-label]="'Distribución de ' + data()!.summary.total + ' eventos por prioridad'"><circle cx="80" cy="80" r="54" fill="none" stroke="#eef3f1" stroke-width="17" />@for (segment of segments(); track segment.key) { <circle cx="80" cy="80" r="54" fill="none" [attr.stroke]="segment.color" stroke-width="17" [attr.stroke-dasharray]="segment.length + ' 339.292'" [attr.stroke-dashoffset]="-segment.offset" transform="rotate(-90 80 80)"><title>{{ priorityLabel(segment.key) }}: {{ segment.count }} eventos</title></circle> }</svg><div class="donut-total"><strong>{{ data()!.summary.total | number }}</strong><span>eventos</span></div></div>
+        <div class="priority-content"><div class="donut"><svg viewBox="0 0 160 160" role="img" [attr.aria-label]="'Distribución de ' + data()!.summary.total + ' eventos por prioridad'"><circle cx="80" cy="80" r="54" fill="none" stroke="var(--audit-surface-raised)" stroke-width="17" />@for (segment of segments(); track segment.key) { <circle cx="80" cy="80" r="54" fill="none" [attr.stroke]="segment.color" stroke-width="17" [attr.stroke-dasharray]="segment.length + ' 339.292'" [attr.stroke-dashoffset]="-segment.offset" transform="rotate(-90 80 80)"><title>{{ priorityLabel(segment.key) }}: {{ segment.count }} eventos</title></circle> }</svg><div class="donut-total"><strong>{{ data()!.summary.total | number }}</strong><span>eventos</span></div></div>
           <div class="priority-legend">@for (segment of segments(); track segment.key) { <button (click)="prioritySelected.emit(segment.key)" [disabled]="loading() || segment.key === 'Sin dato'" [attr.aria-label]="'Filtrar prioridad ' + priorityLabel(segment.key)"><i class="legend-dot" [style.background]="segment.color"></i><span>{{ priorityLabel(segment.key) }}</span><strong>{{ segment.count | number }}</strong><small>{{ segment.percentage | number:'1.0-1' }}%</small></button> }</div>
         </div>
         <div class="chart-footnote"><span>Selecciona una prioridad para filtrar</span></div>
