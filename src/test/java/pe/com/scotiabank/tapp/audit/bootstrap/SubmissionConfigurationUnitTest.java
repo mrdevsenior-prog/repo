@@ -15,7 +15,7 @@ import reactor.test.StepVerifier;
 
 class SubmissionConfigurationUnitTest {
   @Test
-  void theConfiguredUseCaseDelegatesDeliveryToThePort() {
+  void shouldDelegateDelivery_whenConfiguredUseCaseIsCalled() {
     SendAuditPort port = mock(SendAuditPort.class);
     AuditEvent event = mock(AuditEvent.class);
     AuditContext context = new AuditContext("v1", "WEB", "TAPP", "PE");

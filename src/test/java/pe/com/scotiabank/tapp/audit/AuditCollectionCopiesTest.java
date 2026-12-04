@@ -33,7 +33,8 @@ class AuditCollectionCopiesTest {
 
   @ParameterizedTest(name = CASE_NAME)
   @MethodSource("headerMutationCases")
-  void copiesHeaderRecursivelyWhenConstructed(MessageKind kind, HeaderMutation mutation) {
+  void shouldCopyHeaderRecursively_whenConstructingMessage(MessageKind kind,
+      HeaderMutation mutation) {
     Map<String, Object> input = dynamicHeader();
     MessageSubject subject = kind.create(input, false);
     mutation.apply(input);
@@ -43,7 +44,7 @@ class AuditCollectionCopiesTest {
 
   @ParameterizedTest(name = CASE_NAME)
   @MethodSource("headerMutationCases")
-  void copiesHeaderRecursivelyWhenRead(MessageKind kind, HeaderMutation mutation) {
+  void shouldCopyHeaderRecursively_whenReadingMessage(MessageKind kind, HeaderMutation mutation) {
     MessageSubject subject = kind.create(dynamicHeader(), false);
     mutation.apply(subject.headerReader().get());
 
@@ -52,7 +53,7 @@ class AuditCollectionCopiesTest {
 
   @ParameterizedTest
   @EnumSource(MessageKind.class)
-  void copiesDetailListWhenConstructed(MessageKind kind) {
+  void shouldCopyDetailList_whenConstructingMessage(MessageKind kind) {
     MessageSubject subject = kind.create(dynamicHeader(), false);
     List<?> expected = new ArrayList<>(subject.inputDetails());
     subject.inputDetails().clear();
@@ -62,7 +63,7 @@ class AuditCollectionCopiesTest {
 
   @ParameterizedTest
   @EnumSource(MessageKind.class)
-  void copiesDetailListWhenRead(MessageKind kind) {
+  void shouldCopyDetailList_whenReadingMessage(MessageKind kind) {
     MessageSubject subject = kind.create(dynamicHeader(), false);
     List<?> expected = new ArrayList<>(subject.inputDetails());
     subject.detailReader().get().clear();
@@ -72,7 +73,7 @@ class AuditCollectionCopiesTest {
 
   @ParameterizedTest
   @EnumSource(MessageKind.class)
-  void preservesNullableDetailElements(MessageKind kind) {
+  void shouldPreserveNullDetails_whenCopyingDetailList(MessageKind kind) {
     MessageSubject subject = kind.create(dynamicHeader(), false);
 
     assertThat(subject.detailReader().get()).containsNull();
@@ -80,7 +81,7 @@ class AuditCollectionCopiesTest {
 
   @ParameterizedTest
   @EnumSource(MessageKind.class)
-  void preservesAbsentHeaderAndDetailCollections(MessageKind kind) {
+  void shouldPreserveNullCollections_whenHeaderAndDetailsAreAbsent(MessageKind kind) {
     MessageSubject subject = kind.create(null, true);
 
     assertThat(tuple(subject.headerReader().get(), subject.detailReader().get()))
@@ -89,7 +90,7 @@ class AuditCollectionCopiesTest {
 
   @ParameterizedTest
   @EnumSource(ResponseKind.class)
-  void copiesResponseDataWhenConstructed(ResponseKind kind) {
+  void shouldCopyResponseData_whenConstructingResponse(ResponseKind kind) {
     ResponseSubject subject = kind.create(false);
     List<?> expected = new ArrayList<>(subject.inputData());
     subject.inputData().clear();
@@ -99,7 +100,7 @@ class AuditCollectionCopiesTest {
 
   @ParameterizedTest
   @EnumSource(ResponseKind.class)
-  void copiesResponseDataWhenRead(ResponseKind kind) {
+  void shouldCopyResponseData_whenReadingResponse(ResponseKind kind) {
     ResponseSubject subject = kind.create(false);
     List<?> expected = new ArrayList<>(subject.inputData());
     subject.dataReader().get().clear();
@@ -109,7 +110,7 @@ class AuditCollectionCopiesTest {
 
   @ParameterizedTest
   @EnumSource(ResponseKind.class)
-  void preservesNullableResponseElements(ResponseKind kind) {
+  void shouldPreserveNullElements_whenCopyingResponseData(ResponseKind kind) {
     ResponseSubject subject = kind.create(false);
 
     assertThat(subject.dataReader().get()).containsNull();
@@ -117,7 +118,7 @@ class AuditCollectionCopiesTest {
 
   @ParameterizedTest
   @EnumSource(ResponseKind.class)
-  void preservesAbsentResponseData(ResponseKind kind) {
+  void shouldPreserveNullData_whenResponseDataIsAbsent(ResponseKind kind) {
     assertThat(kind.create(true).dataReader().get()).isNull();
   }
 

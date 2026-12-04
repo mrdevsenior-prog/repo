@@ -4,13 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.mockStatic;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.boot.SpringApplication;
 
 class ApplicationEntryPointUnitTest {
   @Test
-  void startsSpringOnlyThroughMainAndPassesItsArguments() {
+  void shouldStartSpringWithProvidedArguments_whenMainIsInvoked() {
     String[] arguments = {"--server.port=0"};
-    try (var spring = mockStatic(SpringApplication.class)) {
+    try (MockedStatic<SpringApplication> spring = mockStatic(SpringApplication.class)) {
       assertDoesNotThrow(AuditApplication::new);
       spring.verifyNoInteractions();
 

@@ -13,6 +13,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.reactive.function.client.WebClient;
 
 class DeliveryConfigurationUnitTest {
+  private static final URI PRODUCER = URI.create("http://producer.invalid");
+
   @ParameterizedTest
   @NullSource
   @ValueSource(
@@ -22,11 +24,12 @@ class DeliveryConfigurationUnitTest {
         "file:/tmp/log",
         "http:/missing-host"
       })
-  void rejectsUrlsThatCannotBeUsedAsAnHttpDestination(String url) {
+  void shouldRejectDestination_whenUrlIsMissingOrUnsupported(String url) {
     assertFalse(
         properties(
                 url == null ? null : URI.create(url), Duration.ofSeconds(1), Duration.ofSeconds(1))
-            .isHttpUrl());
+            .isHttpUrl(),
+        "An HTTP destination must specify a host and use HTTP or HTTPS");
   }
 
   @ParameterizedTest
@@ -36,43 +39,47 @@ class DeliveryConfigurationUnitTest {
         "https://producer.invalid/log",
         "HTTPS://producer.invalid/log"
       })
-  void acceptsAbsoluteHttpAndHttpsUrls(String url) {
+  void shouldAcceptDestination_whenUrlIsAbsoluteHttpOrHttps(String url) {
     assertTrue(
-        properties(URI.create(url), Duration.ofSeconds(1), Duration.ofSeconds(1)).isHttpUrl());
+        properties(URI.create(url), Duration.ofSeconds(1), Duration.ofSeconds(1)).isHttpUrl(),
+        "Absolute HTTP and HTTPS destinations are valid");
   }
 
   @Test
-  void requiresBothTimeoutsToBePresentAndPositive() {
+  void shouldAcceptTimeouts_whenBothArePresentAndPositive() {
     Duration positive = Duration.ofSeconds(1);
     for (Duration invalid : new Duration[] {null, Duration.ZERO, Duration.ofSeconds(-1)}) {
       assertFalse(
-          properties(URI.create("http://producer.invalid"), invalid, positive)
-              .isTimeoutsPositive());
+          properties(PRODUCER, invalid, positive).isTimeoutsPositive(),
+          "A missing or nonpositive connection timeout must be rejected");
       assertFalse(
-          properties(URI.create("http://producer.invalid"), positive, invalid)
-              .isTimeoutsPositive());
+          properties(PRODUCER, positive, invalid).isTimeoutsPositive(),
+          "A missing or nonpositive read timeout must be rejected");
     }
     assertTrue(
-        properties(URI.create("http://producer.invalid"), positive, positive).isTimeoutsPositive());
+        properties(PRODUCER, positive, positive).isTimeoutsPositive(),
+        "Positive connection and read timeouts are valid");
   }
 
   @Test
-  void buildsTheConfiguredClientIncludingSubMillisecondConnectionTimeouts() {
+  void shouldBuildClient_whenConnectionTimeoutIsPositive() {
     AuditClientConfiguration configuration = new AuditClientConfiguration();
     assertNotNull(
         configuration.auditWebClient(
             WebClient.builder(),
             properties(
-                URI.create("http://producer.invalid"),
+                PRODUCER,
                 Duration.ofNanos(1),
-                Duration.ofSeconds(1))));
+                Duration.ofSeconds(1))),
+        "A submillisecond connection timeout must still produce a usable client");
     assertNotNull(
         configuration.auditWebClient(
             WebClient.builder(),
             properties(
-                URI.create("http://producer.invalid"),
+                PRODUCER,
                 Duration.ofSeconds(3),
-                Duration.ofSeconds(10))));
+                Duration.ofSeconds(10))),
+        "A connection timeout of several seconds must produce a usable client");
   }
 
   private static AuditApiProperties properties(URI url, Duration connect, Duration read) {

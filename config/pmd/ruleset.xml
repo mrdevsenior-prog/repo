@@ -84,4 +84,14 @@
         <property name="utilityClassPattern" value="[A-Z][a-zA-Z0-9]+(Translator?|Utils?|Helper?|Mapper?|Factory?|Constants?|Holder?|Formatter)"/> <!-- allow *Utils. *Util and *Helper -->
     </properties>
 </rule>
+<rule ref="category/java/codestyle.xml/MethodNamingConventions">
+    <properties>
+        <property name="junitJupiterTestPattern" value="^should[A-Z][a-zA-Z0-9]*_when[A-Z][a-zA-Z0-9]*$"/>
+    </properties>
+</rule>
+<rule ref="category/java/bestpractices.xml/UnitTestContainsTooManyAsserts">
+    <properties>
+        <property name="maximumAsserts" value="3"/>
+    </properties>
+</rule>
 </ruleset>

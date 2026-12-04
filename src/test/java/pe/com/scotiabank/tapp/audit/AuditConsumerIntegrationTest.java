@@ -150,36 +150,37 @@ class AuditConsumerIntegrationTest {
 
   @ParameterizedTest
   @EnumSource(ForwardingClaim.class)
-  void forwardsFullPayloadHeadersAndOriginalTimezone(ForwardingClaim claim) throws Exception {
+  void shouldForwardFullPayloadHeadersAndTimezone_whenRequestIsValid(ForwardingClaim claim)
+      throws Exception {
     HttpResponse<String> response = send(FIXTURE, HEADERS);
     RecordedRequest request = RECORDED.get();
     assertThat(claim.observed(response, request, mapper)).isEqualTo(claim.expected(mapper));
   }
 
   @Test
-  void preservesSuccessfulUpstreamStatus() throws Exception {
+  void shouldPreserveUpstreamStatus_whenProviderReturnsCreated() throws Exception {
     RESPONSES.add(response(201, SUCCESS));
     assertThat(send(FIXTURE, HEADERS).statusCode()).isEqualTo(201);
   }
 
   @Test
-  void runsOnReactiveNettyServer() {
+  void shouldRunOnReactiveNettyServer_whenApplicationStarts() {
     assertThat(context.getWebServer()).isInstanceOf(NettyWebServer.class);
   }
 
   @Test
-  void exposesConfiguredWebClientBean() {
+  void shouldExposeConfiguredWebClient_whenApplicationStarts() {
     assertThat(context.getBeansOfType(WebClient.class)).containsKey("auditWebClient");
   }
 
   @Test
-  void defersOutboundRequestUntilSubscription() {
+  void shouldDeferOutboundRequest_whenPublisherHasNoSubscriber() {
     auditApiClient.send(event(), auditContext());
     assertThat(CALLS.get()).isZero();
   }
 
   @Test
-  void emitsProviderStatusWhenSubscribed() {
+  void shouldEmitProviderStatus_whenPublisherIsSubscribed() {
     StepVerifier.create(auditApiClient.send(event(), auditContext()))
         .expectNextMatches(submission -> submission.providerStatusCode() == 200)
         .expectComplete()
@@ -187,7 +188,7 @@ class AuditConsumerIntegrationTest {
   }
 
   @Test
-  void performsExactlyOneRequestWhenSubscribed() {
+  void shouldPerformExactlyOneRequest_whenPublisherIsSubscribed() {
     StepVerifier.create(auditApiClient.send(event(), auditContext()).map(submission -> CALLS.get()))
         .expectNext(1)
         .expectComplete()
@@ -195,13 +196,13 @@ class AuditConsumerIntegrationTest {
   }
 
   @Test
-  void acceptsDynamicHeaderObjectsAndArrays() throws Exception {
+  void shouldAcceptRequest_whenHeaderContainsObjectsAndArrays() throws Exception {
     ObjectNode request = dynamicRequest();
     assertThat(send(mapper.writeValueAsString(request), HEADERS).statusCode()).isEqualTo(200);
   }
 
   @Test
-  void preservesDynamicHeaderObjectsAndArrays() throws Exception {
+  void shouldPreserveObjectsAndArrays_whenForwardingDynamicHeader() throws Exception {
     ObjectNode request = dynamicRequest();
     send(mapper.writeValueAsString(request), HEADERS);
     assertThat(mapper.readTree(RECORDED.get().body())).isEqualTo(request);
@@ -209,7 +210,8 @@ class AuditConsumerIntegrationTest {
 
   @ParameterizedTest(name = CASE_DISPLAY_NAME)
   @MethodSource("invalidRequestCases")
-  void validatesIncomingRequestBeforeCallingProvider(InvalidRequest request, ValidationClaim claim)
+  void shouldRejectBeforeCallingProvider_whenRequestIsInvalid(
+      InvalidRequest request, ValidationClaim claim)
       throws Exception {
     HttpResponse<String> response = send(request.body(), request.headers());
     assertThat(claim.observed(response)).isEqualTo(claim.expected());
@@ -217,7 +219,7 @@ class AuditConsumerIntegrationTest {
 
   @ParameterizedTest(name = CASE_DISPLAY_NAME)
   @MethodSource("providerResponseCases")
-  void handlesProviderResponsesWithoutRetryingOrExposingData(
+  void shouldHandleResponseWithoutRetryOrDataExposure_whenProviderResponds(
       ProviderResponse scenario, ProviderClaim claim) throws Exception {
     RESPONSES.add(scenario.response());
     HttpResponse<String> response = send(FIXTURE, HEADERS);
@@ -226,7 +228,7 @@ class AuditConsumerIntegrationTest {
 
   @ParameterizedTest
   @EnumSource(RejectionClaim.class)
-  void retainsProviderRejectionForLocalDiagnosis(RejectionClaim claim) {
+  void shouldRetainLocalDiagnostics_whenProviderRejects(RejectionClaim claim) {
     RESPONSES.add(response(400, PROVIDER_ERROR));
     StepVerifier.create(auditApiClient.send(event(), auditContext()))
         .expectErrorSatisfies(
@@ -236,7 +238,7 @@ class AuditConsumerIntegrationTest {
 
   @ParameterizedTest
   @EnumSource(RejectionClaim.class)
-  void discardsOversizedRejectionBodyAndRetainsBufferLimitCause(RejectionClaim claim) {
+  void shouldDiscardBodyAndRetainLimitCause_whenRejectionBodyIsOversized(RejectionClaim claim) {
     RESPONSES.add(response(400, oversizedBody()));
     StepVerifier.create(auditApiClient.send(event(), auditContext()))
         .expectErrorSatisfies(
@@ -245,7 +247,7 @@ class AuditConsumerIntegrationTest {
   }
 
   @Test
-  void mapsConnectionFailureToServiceUnavailable() throws IOException {
+  void shouldReportServiceUnavailable_whenProviderConnectionFails() throws IOException {
     int closedPort;
     try (ServerSocket socket = new ServerSocket(0)) {
       closedPort = socket.getLocalPort();

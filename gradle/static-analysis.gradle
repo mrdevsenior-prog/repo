@@ -34,7 +34,7 @@ tasks.withType(Pmd).configureEach {
 }
 
 // Checkstyle validates all backend sources and tests using the default source sets.
-// Preserve the original sender's PMD scope after merging its sources.
+// Keep the sender's production PMD scope. pmdTest checks the complete test source set.
 def senderMain = fileTree('src/main/java') {
     include '**/AuditApplication.java', '**/adapter/common/**', '**/adapter/in/web/dto/**',
             '**/adapter/in/web/mapper/**', '**/adapter/in/web/AuditSubmissionController.java',
@@ -43,9 +43,4 @@ def senderMain = fileTree('src/main/java') {
             '**/application/port/out/SendAuditPort.java', '**/application/service/SubmitAuditService.java',
             '**/bootstrap/ApplicationConfiguration.java', '**/domain/model/**'
 }
-def senderTests = fileTree('src/test/java') {
-    include '**/AuditApiClientTest.java', '**/AuditCollectionCopiesTest.java', '**/AuditConsumerIntegrationTest.java',
-            '**/AuditMappersTest.java', '**/HexagonalArchitectureTest.java', '**/SubmitAuditServiceTest.java'
-}
 tasks.named('pmdMain') { source = senderMain }
-tasks.named('pmdTest') { source = senderTests }

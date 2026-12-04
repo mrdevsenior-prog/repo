@@ -15,7 +15,7 @@ class HexagonalArchitectureTest {
   private static final String ROOT = "pe.com.scotiabank.tapp.audit";
 
   @Test
-  void domainDependsOnlyOnJavaAndDomain() {
+  void shouldAllowOnlyJavaAndDomainDependencies_whenCheckingDomainLayer() {
     assertProductionArchitecture(
         classes()
             .that()
@@ -26,7 +26,7 @@ class HexagonalArchitectureTest {
   }
 
   @Test
-  void applicationDependsOnlyOnJavaDomainApplicationAndReactiveStreams() {
+  void shouldAllowOnlyCoreAndReactiveStreamsDependencies_whenCheckingApplicationLayer() {
     assertProductionArchitecture(
         classes()
             .that()
@@ -42,7 +42,7 @@ class HexagonalArchitectureTest {
   }
 
   @Test
-  void inboundAdaptersDoNotDependOnOutboundAdapters() {
+  void shouldForbidOutboundDependencies_whenCheckingInboundAdapters() {
     assertProductionArchitecture(
         noClasses()
             .that()
@@ -53,7 +53,7 @@ class HexagonalArchitectureTest {
   }
 
   @Test
-  void outboundAdaptersDoNotDependOnInboundAdapters() {
+  void shouldForbidInboundDependencies_whenCheckingOutboundAdapters() {
     assertProductionArchitecture(
         noClasses()
             .that()
@@ -64,7 +64,7 @@ class HexagonalArchitectureTest {
   }
 
   @Test
-  void inputAndOutputPortsAreInterfaces() {
+  void shouldRequireInterfaces_whenCheckingInputAndOutputPorts() {
     assertProductionArchitecture(
         classes()
             .that()
@@ -74,7 +74,7 @@ class HexagonalArchitectureTest {
   }
 
   @Test
-  void productionDoesNotDependOnBlockingHttpClientsOrServletStack() {
+  void shouldForbidBlockingHttpClientsAndServletStack_whenCheckingProductionDependencies() {
     assertProductionArchitecture(
         noClasses()
             .should()
@@ -87,12 +87,12 @@ class HexagonalArchitectureTest {
   }
 
   @Test
-  void productionDoesNotBlockReactivePublishersIndefinitely() {
+  void shouldForbidIndefiniteBlocking_whenCheckingProductionCode() {
     assertProductionArchitecture(noClasses().should().callMethod(Mono.class, "block"));
   }
 
   @Test
-  void productionDoesNotBlockReactivePublishersWithTimeout() {
+  void shouldForbidBlockingWithTimeout_whenCheckingProductionCode() {
     assertProductionArchitecture(
         noClasses().should().callMethod(Mono.class, "block", Duration.class));
   }
@@ -105,7 +105,7 @@ class HexagonalArchitectureTest {
   }
 
   @Test
-  void sharedAdapterTypesDoNotDependOnInboundOrOutboundAdapters() {
+  void shouldForbidInboundAndOutboundDependencies_whenCheckingSharedAdapterTypes() {
     assertProductionArchitecture(
         noClasses()
             .that()

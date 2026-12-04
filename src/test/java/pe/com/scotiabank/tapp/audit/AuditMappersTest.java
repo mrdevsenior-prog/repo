@@ -42,13 +42,13 @@ class AuditMappersTest {
       JsonMapper.builder().disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE).build();
 
   @Test
-  void mapsAllFourHeadersWithoutChangingTheirValuesOrPositions() {
+  void shouldPreserveHeaderValuesAndOrder_whenMappingFourHeaders() {
     assertThat(webMapper.toContext(" v1 ", "mobile", APPLICATION_CODE, "PE"))
         .isEqualTo(new AuditContext(" v1 ", "mobile", APPLICATION_CODE, "PE"));
   }
 
   @Test
-  void preservesRepeatedAndNullableHeaderValuesForCallerValidation() {
+  void shouldPreserveRepeatedAndNullHeaderValues_whenMappingForValidation() {
     assertThat(
             Arrays.asList(
                 webMapper.toContext(
@@ -68,7 +68,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void mapsTheCompleteAuditContractWithTwentyDetailsAndOriginalOffsets() throws IOException {
+  void shouldPreserveTwentyDetailsAndOffsets_whenMappingCompleteAuditRequest() throws IOException {
     String fixture = fixture();
     AuditLogRequest request = json.readValue(fixture, AuditLogRequest.class);
     AuditEvent event = webMapper.toDomain(request);
@@ -93,7 +93,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void preservesDynamicHeaderObjectsArraysNumbersBooleansAndNullWithoutMutatingInput()
+  void shouldPreserveDynamicHeaderValuesWithoutMutation_whenMappingNestedHeaders()
       throws IOException {
     ObjectNode input = (ObjectNode) json.readTree(fixture());
     ObjectNode message = (ObjectNode) input.get("event_message");
@@ -119,7 +119,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void givesDomainItsOwnHeaderMap() throws IOException {
+  void shouldCopyHeaderMap_whenMappingRequestToDomain() throws IOException {
     MappingStages stages = mappingStages();
 
     assertThat(stages.event().eventMessage().channelPayloadHeader())
@@ -127,7 +127,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void givesOutboundRequestItsOwnHeaderMap() throws IOException {
+  void shouldCopyHeaderMap_whenMappingDomainToOutboundRequest() throws IOException {
     MappingStages stages = mappingStages();
 
     assertThat(stages.forwarded().eventMessage().channelPayloadHeader())
@@ -135,7 +135,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void givesDomainItsOwnDetailList() throws IOException {
+  void shouldCopyDetailList_whenMappingRequestToDomain() throws IOException {
     MappingStages stages = mappingStages();
 
     assertThat(stages.event().eventMessage().channelPayloadDetail())
@@ -143,7 +143,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void givesOutboundRequestItsOwnDetailList() throws IOException {
+  void shouldCopyDetailList_whenMappingDomainToOutboundRequest() throws IOException {
     MappingStages stages = mappingStages();
 
     assertThat(stages.forwarded().eventMessage().channelPayloadDetail())
@@ -151,7 +151,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void domainMutationsDoNotChangeEitherRequest() throws IOException {
+  void shouldLeaveBothRequestsUnchanged_whenMutatingDomainCollections() throws IOException {
     MappingStages stages = mappingStages();
     stages.event().eventMessage().channelPayloadHeader().put("domain_only", "value");
     stages.event().eventMessage().channelPayloadDetail().clear();
@@ -166,7 +166,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void returnsNullForAbsentRootMessagesDetailsAndResponses() {
+  void shouldReturnNull_whenMappingAbsentMessagesDetailsAndResponses() {
     assertThat(
             Arrays.asList(
                 webMapper.toDomain((AuditLogRequest) null),
@@ -183,7 +183,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void preservesAbsentHeaderAndDetailCollectionsInsteadOfInventingContent() {
+  void shouldPreserveNullCollections_whenHeaderAndDetailsAreAbsent() {
     AuditEvent.EventMessage eventMessage = webMapper.toDomain(message(null, null));
     AuditApiRequest.EventMessage forwarded = apiMapper.toRequest(eventMessage);
 
@@ -197,7 +197,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void preservesExplicitlyEmptyHeaderAndDetailCollections() {
+  void shouldPreserveEmptyCollections_whenHeaderAndDetailsAreEmpty() {
     AuditEvent.EventMessage eventMessage =
         webMapper.toDomain(message(new LinkedHashMap<>(), new ArrayList<>()));
     AuditApiRequest.EventMessage forwarded = apiMapper.toRequest(eventMessage);
@@ -212,7 +212,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void preservesDetailOrderIncludingNullEntriesSoValidationCanRejectThem() {
+  void shouldPreserveDetailOrderAndNullEntries_whenMappingForValidation() {
     AuditEvent.EventMessage eventMessage =
         webMapper.toDomain(
             message(
@@ -239,7 +239,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void mapsAllProviderStatusesInOrderThroughBothBoundaries() {
+  void shouldPreserveProviderStatusOrder_whenMappingAcrossBothBoundaries() {
     AuditApiResponse provider =
         new AuditApiResponse(
             List.of(
@@ -269,7 +269,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void preservesAbsentStatusListsForProviderContractValidation() {
+  void shouldPreserveNullStatusList_whenProviderOmitsStatuses() {
     AuditResult result = apiMapper.toDomain(new AuditApiResponse(null));
 
     assertThat(tuple(result, webMapper.toResponse(result)))
@@ -277,7 +277,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void preservesEmptyStatusListsWithoutInventingSuccessfulResults() {
+  void shouldPreserveEmptyStatusList_whenProviderReturnsNoEntries() {
     AuditResult result = apiMapper.toDomain(new AuditApiResponse(List.of()));
 
     assertThat(tuple(result, webMapper.toResponse(result)))
@@ -285,7 +285,7 @@ class AuditMappersTest {
   }
 
   @Test
-  void preservesNullStatusEntriesAndValuesForProviderContractValidation() {
+  void shouldPreserveNullStatusEntriesAndValues_whenMappingProviderResponse() {
     AuditResult result =
         apiMapper.toDomain(
             new AuditApiResponse(

@@ -1,12 +1,12 @@
 package pe.com.scotiabank.tapp.audit;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.mockito.Mockito.mock;
 
 import jakarta.validation.Validator;
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.time.Duration;
@@ -37,44 +37,61 @@ import tools.jackson.databind.json.JsonMapper;
 
 class SenderEdgeCasesUnitTest {
   private static final URI URL = URI.create("http://producer.invalid/log");
+  private static final String APPLICATION_CODE = "TAPP";
+  private static final String COUNTRY_CODE = "PE";
+  private static final AuditContext CONTEXT =
+      new AuditContext("v1", "WEB", APPLICATION_CODE, COUNTRY_CODE);
+  private static final String PRIVATE_PROVIDER_BODY = "private-provider-body";
   private final AuditWebMapper webMapper = Mappers.getMapper(AuditWebMapper.class);
 
   @Test
-  void preservesTheRemainingHeaderPositionsWhenTheLeadingHeadersAreAbsent() {
-    assertEquals(
-        new AuditContext(null, null, "TAPP", null), webMapper.toContext(null, null, "TAPP", null));
-    assertEquals(
-        new AuditContext(null, null, null, "PE"), webMapper.toContext(null, null, null, "PE"));
+  void shouldPreserveRemainingHeaderPositions_whenLeadingHeadersAreAbsent() {
+    assertThat(webMapper.toContext(null, null, APPLICATION_CODE, null))
+        .as("The application code should occupy its original header position")
+        .isEqualTo(new AuditContext(null, null, APPLICATION_CODE, null));
+    assertThat(webMapper.toContext(null, null, null, COUNTRY_CODE))
+        .as("The country code should occupy its original header position")
+        .isEqualTo(new AuditContext(null, null, null, COUNTRY_CODE));
   }
 
   @Test
-  void handlesUnregisteredProviderHttpStatusesWithoutLosingTheStatusOrCause() throws Exception {
+  void shouldPreserveStatusAndCause_whenProviderStatusIsUnregistered() throws IOException {
     AuditApiClient client =
         client(
             request ->
                 Mono.just(
                     ClientResponse.create(HttpStatusCode.valueOf(599))
                         .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .body("private-provider-body")
+                        .body(PRIVATE_PROVIDER_BODY)
                         .build()));
-    StepVerifier.create(client.send(event(), new AuditContext("v1", "WEB", "TAPP", "PE")))
+    StepVerifier.create(client.send(event(), CONTEXT))
         .expectErrorSatisfies(
-            error -> {
-              AuditDeliveryException failure =
-                  assertInstanceOf(AuditDeliveryException.class, error);
-              assertEquals(FailureKind.PROVIDER_FAILURE, failure.kind());
-              assertEquals(599, failure.providerStatusCode());
-              WebClientResponseException cause =
-                  assertInstanceOf(WebClientResponseException.class, failure.getCause());
-              assertEquals("Upstream HTTP error", cause.getStatusText());
-              assertEquals("private-provider-body", cause.getResponseBodyAsString());
-              assertFalse(failure.getMessage().contains("private-provider-body"));
-            })
+            error ->
+                assertThat(error)
+                    .as("An unregistered provider status should produce a sanitized delivery error")
+                    .hasMessageNotContaining(PRIVATE_PROVIDER_BODY)
+                    .isInstanceOfSatisfying(
+                        AuditDeliveryException.class,
+                        failure -> {
+                          assertThat(failure)
+                              .as("The delivery failure should retain the provider status")
+                              .extracting(
+                                  AuditDeliveryException::kind,
+                                  AuditDeliveryException::providerStatusCode)
+                              .containsExactly(FailureKind.PROVIDER_FAILURE, 599);
+                          assertThat(failure.getCause())
+                              .as("The internal cause should retain the original provider response")
+                              .asInstanceOf(type(WebClientResponseException.class))
+                              .extracting(
+                                  WebClientResponseException::getStatusText,
+                                  WebClientResponseException::getResponseBodyAsString)
+                              .containsExactly("Upstream HTTP error", PRIVATE_PROVIDER_BODY);
+                        }))
         .verify(Duration.ofSeconds(2));
   }
 
   @Test
-  void recognizesSocketAndGenericTimeoutsEvenInsideRequestFailureCauses() throws Exception {
+  void shouldClassifyTimeout_whenRequestFailureWrapsTimeoutCause() throws IOException {
     for (Throwable cause :
         new Throwable[] {
           new SocketTimeoutException("socket deadline"), new TimeoutException("deadline")
@@ -82,20 +99,27 @@ class SenderEdgeCasesUnitTest {
       WebClientRequestException requestFailure =
           new WebClientRequestException(cause, HttpMethod.POST, URL, HttpHeaders.EMPTY);
       AuditApiClient client = client(request -> Mono.error(requestFailure));
-      StepVerifier.create(client.send(event(), new AuditContext("v1", "WEB", "TAPP", "PE")))
+      StepVerifier.create(client.send(event(), CONTEXT))
           .expectErrorSatisfies(
-              error -> {
-                AuditDeliveryException failure =
-                    assertInstanceOf(AuditDeliveryException.class, error);
-                assertEquals(FailureKind.TIMEOUT, failure.kind());
-                assertSame(requestFailure, failure.getCause());
-              })
+              error ->
+                  assertThat(error)
+                      .as("The request failure should be retained when a timeout is detected")
+                      .isInstanceOfSatisfying(
+                          AuditDeliveryException.class,
+                          failure -> {
+                            assertThat(failure.getCause())
+                                .as("The timeout should retain the exact request failure")
+                                .isSameAs(requestFailure);
+                            assertThat(failure.kind())
+                                .as("A wrapped timeout should be classified as a timeout")
+                                .isEqualTo(FailureKind.TIMEOUT);
+                          }))
           .verify(Duration.ofSeconds(2));
     }
   }
 
-  private AuditEvent event() throws Exception {
-    try (var stream = getClass().getResourceAsStream("/audit-request.json")) {
+  private AuditEvent event() throws IOException {
+    try (InputStream stream = getClass().getResourceAsStream("/audit-request.json")) {
       return webMapper.toDomain(
           JsonMapper.builder().build().readValue(stream, AuditLogRequest.class));
     }

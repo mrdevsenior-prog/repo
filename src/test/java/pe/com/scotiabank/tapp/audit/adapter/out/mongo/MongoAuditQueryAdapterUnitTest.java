@@ -1,21 +1,11 @@
 package pe.com.scotiabank.tapp.audit.adapter.out.mongo;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.RETURNS_SELF;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import com.mongodb.Function;
-import com.mongodb.MongoClientSettings;
 import com.mongodb.MongoException;
 import com.mongodb.client.AggregateIterable;
 import com.mongodb.client.DistinctIterable;
@@ -30,20 +20,26 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import org.bson.BsonArray;
+import org.bson.BsonDateTime;
 import org.bson.BsonDocument;
 import org.bson.BsonRegularExpression;
+import org.bson.BsonString;
+import org.bson.BsonValue;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 import org.bson.types.Decimal128;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import pe.com.scotiabank.tapp.audit.domain.AuditAnalytics;
 import pe.com.scotiabank.tapp.audit.domain.AuditCatalogs;
@@ -54,29 +50,44 @@ import pe.com.scotiabank.tapp.audit.domain.AuditSummary;
 
 @SuppressWarnings({"unchecked", "rawtypes"})
 class MongoAuditQueryAdapterUnitTest {
-  private final MongoTemplate mongo = mock(MongoTemplate.class);
-  private final MongoCollection<Document> collection = mock(MongoCollection.class);
-  private final FindIterable<Document> find = mock(FindIterable.class, RETURNS_SELF);
-  private final AggregateIterable<Document> aggregate = mock(AggregateIterable.class, RETURNS_SELF);
-  private final List<Document> rows = new ArrayList<>();
-  private final Clock clock =
-      Clock.fixed(Instant.parse("2026-11-13T20:00:00Z"), ZoneId.of("America/Lima"));
-  private final MongoAuditQueryAdapter adapter = new MongoAuditQueryAdapter(mongo, "events", clock);
-  private Document aggregateResult;
+  private static final String COLLECTION = "events";
+  private static final String EVENT_TIMESTAMP = "event_timestamp";
+  private static final String ID_FIELD = "_id";
+  private static final String DESCENDING = "desc";
+  private static final String APPLICATION = "TAPP";
+  private static final String PRIORITY = "HIGH";
+  private static final String ACTION = "READ";
+  private static final String LIMA = "America/Lima";
+  private static final String EVENT_PRIORITY = "event_priority";
+  private static final String APP_CODE = "event_message.app_code";
+  private static final String FACET_VALUE = "value";
+  private static final Instant RANGE_START = Instant.parse("2026-11-01T05:00:00Z");
+  private static final Instant RANGE_END = Instant.parse("2026-11-14T05:00:00Z");
+
+  private final MongoTemplate mongo = Mockito.mock(MongoTemplate.class);
+  private final MongoCollection<Bson> collection = Mockito.mock(MongoCollection.class);
+  private final FindIterable<Bson> find = Mockito.mock(FindIterable.class, Mockito.RETURNS_SELF);
+  private final AggregateIterable<Bson> aggregate =
+      Mockito.mock(AggregateIterable.class, Mockito.RETURNS_SELF);
+  private final List<Bson> rows = new ArrayList<>();
+  private final Clock clock = Clock.fixed(Instant.parse("2026-11-13T20:00:00Z"), ZoneId.of(LIMA));
+  private final MongoAuditQueryAdapter adapter =
+      new MongoAuditQueryAdapter(mongo, COLLECTION, clock);
+  private Bson aggregateResult;
 
   @BeforeEach
   void storageDoubles() {
-    when(mongo.getCollection("events")).thenReturn(collection);
-    when(collection.countDocuments(any(Bson.class), any(CountOptions.class)))
-        .thenAnswer(invocation -> (long) rows.size());
-    when(collection.find(any(Bson.class))).thenReturn(find);
-    when(find.first()).thenAnswer(invocation -> rows.isEmpty() ? null : rows.getFirst());
-    when(find.map(any(Function.class)))
+    Mockito.doReturn(collection).when(mongo).getCollection(COLLECTION);
+    Mockito.when(collection.countDocuments(any(Bson.class), any(CountOptions.class)))
+        .thenAnswer(invocation -> rows.stream().count());
+    Mockito.when(collection.find(any(Bson.class))).thenReturn(find);
+    Mockito.when(find.first()).thenAnswer(invocation -> rows.isEmpty() ? null : rows.getFirst());
+    Mockito.when(find.map(any(Function.class)))
         .thenAnswer(
             invocation -> {
-              Function<Document, AuditEvent> mapping = invocation.getArgument(0);
-              MongoIterable<AuditEvent> mapped = mock(MongoIterable.class);
-              when(mapped.into(any(Collection.class)))
+              Function<Bson, AuditEvent> mapping = invocation.getArgument(0);
+              MongoIterable<AuditEvent> mapped = Mockito.mock(MongoIterable.class);
+              Mockito.when(mapped.into(any(Collection.class)))
                   .thenAnswer(
                       into -> {
                         Collection<AuditEvent> output = into.getArgument(0);
@@ -85,242 +96,291 @@ class MongoAuditQueryAdapterUnitTest {
                       });
               return mapped;
             });
-    when(collection.aggregate(anyList())).thenReturn(aggregate);
-    when(aggregate.first()).thenAnswer(invocation -> aggregateResult);
+    Mockito.when(collection.aggregate(anyList())).thenReturn(aggregate);
+    Mockito.when(aggregate.first()).thenAnswer(invocation -> aggregateResult);
   }
 
   @Test
-  void pagesAndProjectsTheStoredDocumentWithStableDescendingSortAndQueryTimeout() {
+  void shouldProjectStoredEvent_whenSearchingMatchingRows() {
     Instant timestamp = Instant.parse("2026-11-13T16:00:00Z");
     rows.add(
-        new Document("uid", "u1")
+        Document.parse("""
+            {"event_timestamp":{"$date":"%s"}}
+            """.formatted(timestamp))
+            .append("uid", "u1")
             .append("account_name", "user")
-            .append("event_timestamp", Date.from(timestamp))
-            .append("audit_action", "READ")
+            .append("audit_action", ACTION)
             .append("event_category", "DONE")
-            .append("event_priority", "HIGH")
+            .append(EVENT_PRIORITY, PRIORITY)
             .append("event_type", "INFO")
             .append(
                 "event_message",
-                new Document("app_code", "TAPP")
+                new Document("app_code", APPLICATION)
                     .append("operation_number", "OP-1")
                     .append("app_operation_description", "Consulta")));
-    AuditPage page = adapter.search(search("", "", "", null, null, "desc"));
-    assertEquals(1, page.total());
-    assertEquals(
-        new AuditEvent(
-            "u1", "user", "TAPP", "OP-1", "READ", "DONE", "HIGH", "INFO", timestamp, "Consulta"),
-        page.items().getFirst());
-    verify(find).skip(20);
-    verify(find).limit(10);
-    verify(find).sort(new Document("event_timestamp", -1).append("_id", -1));
-    verify(find).maxTime(5, TimeUnit.SECONDS);
+    AuditPage page = adapter.search(search("", "", "", null, null, DESCENDING));
+
+    AuditEvent expected = new AuditEvent(
+        "u1", "user", APPLICATION, "OP-1", ACTION, "DONE", PRIORITY, "INFO", timestamp, "Consulta");
+    assertThat(page).as("total count and single projected event")
+        .extracting(AuditPage::total, AuditPage::items).containsExactly(1L, List.of(expected));
     ArgumentCaptor<Bson> projection = ArgumentCaptor.forClass(Bson.class);
-    verify(find).projection(projection.capture());
-    assertEquals(
-        1, bson(projection.getValue()).getInt32("event_message.operation_number").getValue());
+    Mockito.verify(find).projection(projection.capture());
+    assertThat(projection.getValue().toBsonDocument()
+        .getInt32("event_message.operation_number").getValue())
+        .as("inclusion of the operation number in the field projection").isEqualTo(1);
   }
 
   @Test
-  void handlesMissingFieldsAndAllSupportedTimestampRepresentations() {
+  void shouldApplyPageSizeOffsetAndTimeout_whenSearchingEvents() {
+    adapter.search(search("", "", "", null, null, DESCENDING));
+
+    Mockito.verify(find).skip(20);
+    Mockito.verify(find).limit(10);
+    Mockito.verify(find).maxTime(5, TimeUnit.SECONDS);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"asc, 1", "desc, -1"})
+  void shouldSortByTimestampAndBreakTiesById_whenSortDirectionIsProvided(
+      String order, int direction) {
+    adapter.search(search("", "", "", null, null, order));
+
+    Mockito.verify(find).sort(new Document(EVENT_TIMESTAMP, direction).append(ID_FIELD, direction));
+  }
+
+  @Test
+  void shouldMapSupportedTimestampsAndDefaults_whenStoredFieldsAreMissingOrLegacy() {
     rows.add(new Document());
-    rows.add(new Document("event_timestamp", Instant.EPOCH));
+    rows.add(new Document(EVENT_TIMESTAMP, Instant.EPOCH));
     rows.add(
-        new Document("event_timestamp", "legacy-date")
+        new Document(EVENT_TIMESTAMP, "legacy-date")
             .append("account_name", 123)
             .append("event_message", "Mensaje conservado como texto"));
-    AuditPage page = adapter.search(search("", "", "", null, null, "asc"));
-    assertEquals("", page.items().getFirst().description());
-    assertNull(page.items().getFirst().eventTimestamp());
-    assertEquals(Instant.EPOCH, page.items().get(1).eventTimestamp());
-    assertNull(page.items().get(2).eventTimestamp());
-    assertEquals("123", page.items().get(2).accountName());
-    assertEquals("", page.items().get(2).description());
-    verify(find).sort(new Document("event_timestamp", 1).append("_id", 1));
+    AuditPage page = adapter.search(search("", "", "", null, null, DESCENDING));
+
+    assertThat(page.items()).as("timestamps including missing, instant and unsupported text")
+        .extracting(AuditEvent::eventTimestamp).containsExactly(null, Instant.EPOCH, null);
+    assertThat(page.items().getFirst().description())
+        .as("description of the empty event").isEmpty();
+    assertThat(page.items().get(2)).as("description and account name of the legacy event")
+        .extracting(AuditEvent::description, AuditEvent::accountName).containsExactly("", "123");
   }
 
   @Test
-  void combinesLiteralSearchApplicationPriorityAndExclusiveDateBounds() {
-    Instant from = Instant.parse("2026-11-01T05:00:00Z");
-    Instant to = Instant.parse("2026-11-14T05:00:00Z");
-    adapter.search(search(".*[x]", "TAPP", "HIGH", from, to, "desc"));
+  void shouldQuoteTextAndMatchCaseInsensitively_whenSearchIncludesOtherFilters() {
+    adapter.search(search(".*[x]", APPLICATION, PRIORITY, RANGE_START, RANGE_END, DESCENDING));
     ArgumentCaptor<Bson> filter = ArgumentCaptor.forClass(Bson.class);
-    verify(collection).find(filter.capture());
-    BsonArray conditions = bson(filter.getValue()).getArray("$and");
-    assertEquals(5, conditions.size());
-    BsonArray fields = conditions.get(0).asDocument().getArray("$or");
-    assertEquals(6, fields.size());
-    BsonRegularExpression regex = fields.get(0).asDocument().getRegularExpression("uid");
-    assertEquals("\\Q.*[x]\\E", regex.getPattern());
-    assertEquals("i", regex.getOptions());
-    assertEquals(
-        "TAPP", conditions.get(1).asDocument().getString("event_message.app_code").getValue());
-    assertEquals("HIGH", conditions.get(2).asDocument().getString("event_priority").getValue());
-    assertEquals(
-        from.toEpochMilli(),
-        conditions
-            .get(3)
-            .asDocument()
-            .getDocument("event_timestamp")
-            .getDateTime("$gte")
-            .getValue());
-    assertEquals(
-        to.toEpochMilli(),
-        conditions
-            .get(4)
-            .asDocument()
-            .getDocument("event_timestamp")
-            .getDateTime("$lt")
-            .getValue());
+    Mockito.verify(collection).find(filter.capture());
+
+    List<BsonValue> conditions = filter.getValue().toBsonDocument().getArray("$and");
+    assertThat(conditions).as("combined filters").hasSize(5);
+    List<BsonValue> fields = conditions.getFirst().asDocument().getArray("$or");
+    assertThat(fields).as("six searchable fields and quoted case-insensitive UID pattern")
+        .hasSize(6).first().extracting(field -> field.asDocument().getRegularExpression("uid"))
+        .isEqualTo(new BsonRegularExpression("\\Q.*[x]\\E", "i"));
   }
 
   @Test
-  void usesAnEmptyFilterForAnUnfilteredQuery() {
-    adapter.search(search("", "", "", null, null, "desc"));
+  void shouldCombineApplicationPriorityAndDateRange_whenStructuredFiltersAreProvided() {
+    adapter.search(search(".*[x]", APPLICATION, PRIORITY, RANGE_START, RANGE_END, DESCENDING));
     ArgumentCaptor<Bson> filter = ArgumentCaptor.forClass(Bson.class);
-    verify(collection).find(filter.capture());
-    assertTrue(bson(filter.getValue()).isEmpty());
+    Mockito.verify(collection).find(filter.capture());
+
+    List<BsonValue> conditions = filter.getValue().toBsonDocument().getArray("$and");
+    assertThat(conditions.subList(1, conditions.size()))
+        .as("equality filters and inclusive start plus exclusive end")
+        .containsExactly(new BsonDocument(APP_CODE, new BsonString(APPLICATION)),
+            new BsonDocument(EVENT_PRIORITY, new BsonString(PRIORITY)),
+            new BsonDocument(EVENT_TIMESTAMP,
+                new BsonDocument("$gte", new BsonDateTime(RANGE_START.toEpochMilli()))),
+            new BsonDocument(EVENT_TIMESTAMP,
+                new BsonDocument("$lt", new BsonDateTime(RANGE_END.toEpochMilli()))));
   }
 
   @Test
-  void returnsTheWholeDocumentWithRecursiveBsonConversionAndWithoutChangingTheOriginal() {
+  void shouldSendEmptyFilter_whenNoFiltersAreRequested() {
+    adapter.search(search("", "", "", null, null, DESCENDING));
+    ArgumentCaptor<Bson> filter = ArgumentCaptor.forClass(Bson.class);
+    Mockito.verify(collection).find(filter.capture());
+
+    assertThat(filter.getValue().toBsonDocument()).as("unfiltered MongoDB query").isEmpty();
+  }
+
+  @Test
+  void shouldConvertBsonRecursivelyWithoutMutation_whenReadingCompleteDocument() {
     ObjectId id = new ObjectId("000000000000000000000001");
-    Date date = Date.from(Instant.EPOCH);
-    Document nested = new Document("amount", Decimal128.parse("12.50")).append("nullable", null);
-    Document document =
-        new Document("_id", id)
-            .append("at", date)
+    Map<String, Object> nested = new Document("amount", Decimal128.parse("12.50"))
+        .append("nullable", null);
+    rows.add(
+        Document.parse("""
+            {"at":{"$date":"1970-01-01T00:00:00Z"}}
+            """)
+            .append(ID_FIELD, id)
             .append("binary", new byte[] {1, 2, 3})
             .append("map", nested)
-            .append("list", Arrays.asList(nested, false, 0, "", null));
-    rows.add(document);
+            .append("list", Arrays.asList(nested, false, 0, "", null)));
+
     Map<String, Object> result = adapter.findByUid("u1").orElseThrow();
-    assertEquals(id.toHexString(), result.get("_id"));
-    assertEquals("1970-01-01T00:00:00Z", result.get("at"));
-    assertEquals("AQID", result.get("binary"));
-    Map<String, Object> map = (Map<String, Object>) result.get("map");
-    assertEquals("12.50", map.get("amount"));
-    assertTrue(map.containsKey("nullable"));
-    assertNull(map.get("nullable"));
-    assertEquals(Arrays.asList(map, false, 0, "", null), result.get("list"));
-    assertInstanceOf(Decimal128.class, nested.get("amount"));
-    verify(find).maxTime(5, TimeUnit.SECONDS);
+    Map<String, Object> convertedNested = new LinkedHashMap<>();
+    convertedNested.put("amount", "12.50");
+    convertedNested.put("nullable", null);
+    assertThat(result).as("complete detail with ObjectId, date, binary and list conversions")
+        .containsEntry(ID_FIELD, id.toHexString())
+        .containsEntry("at", "1970-01-01T00:00:00Z")
+        .containsEntry("binary", "AQID")
+        .containsEntry("map", convertedNested)
+        .containsEntry("list", Arrays.asList(convertedNested, false, 0, "", null));
+    assertThat(nested.get("amount")).as("original nested BSON decimal type")
+        .isInstanceOf(Decimal128.class);
+    Mockito.verify(find).maxTime(5, TimeUnit.SECONDS);
   }
 
   @Test
-  void returnsAnEmptyOptionalForAnUnknownDocument() {
-    assertTrue(adapter.findByUid("missing").isEmpty());
+  void shouldReturnEmptyOptional_whenUidDoesNotExist() {
+    assertThat(adapter.findByUid("missing")).as("unknown audit event").isEmpty();
   }
 
   @Test
-  void aggregatesSummaryTotalsAndUsesTheLimaCalendarDay() {
-    aggregateResult = facets();
-    assertEquals(
-        new AuditSummary(7, 2, 3, 4), adapter.summarize(search("", "", "", null, null, "desc")));
-    List<Document> pipeline = pipeline();
-    Document facet = pipeline.get(1).get("$facet", Document.class);
-    Document today =
-        facet
-            .getList("today", Document.class)
-            .getFirst()
-            .get("$match", Document.class)
-            .get("event_timestamp", Document.class);
-    assertEquals(Instant.parse("2026-11-13T05:00:00Z"), today.getDate("$gte").toInstant());
-    assertEquals(Instant.parse("2026-11-14T05:00:00Z"), today.getDate("$lt").toInstant());
-    verify(aggregate).maxTime(5, TimeUnit.SECONDS);
+  void shouldAggregateTotalsUsingLimaCalendarDay_whenSummarizingEvents() {
+    aggregateResult = new Document(summaryFacets());
+
+    assertThat(adapter.summarize(search("", "", "", null, null, DESCENDING)))
+        .as("summary of all rows").isEqualTo(new AuditSummary(7, 2, 3, 4));
+    BsonValue today = pipeline().get(1).toBsonDocument().getDocument("$facet")
+        .getArray("today").getFirst().asDocument().getDocument("$match")
+        .getDocument(EVENT_TIMESTAMP);
+    BsonDateTime start = new BsonDateTime(Instant.parse("2026-11-13T05:00:00Z").toEpochMilli());
+    BsonDateTime end = new BsonDateTime(Instant.parse("2026-11-14T05:00:00Z").toEpochMilli());
+    assertThat(today.asDocument()).as("inclusive start and exclusive end of the Lima calendar day")
+        .containsEntry("$gte", start).containsEntry("$lt", end);
   }
 
   @Test
-  void emptyAndAbsentFacetsProduceZeroCounts() {
-    assertEquals(
-        new AuditSummary(0, 0, 0, 0), adapter.summarize(search("", "", "", null, null, "desc")));
+  void shouldSetDatabaseTimeLimit_whenSummarizingEvents() {
+    adapter.summarize(search("", "", "", null, null, DESCENDING));
+
+    Mockito.verify(aggregate).maxTime(5, TimeUnit.SECONDS);
+  }
+
+  @Test
+  void shouldReturnZeroCounts_whenSummaryFacetsAreEmptyOrAbsent() {
+    AuditSearch criteria = search("", "", "", null, null, DESCENDING);
+    AuditSummary expected = new AuditSummary(0, 0, 0, 0);
+
+    assertThat(adapter.summarize(criteria)).as("absent facets").isEqualTo(expected);
     aggregateResult = new Document("total", List.of());
-    assertEquals(
-        new AuditSummary(0, 0, 0, 0), adapter.summarize(search("", "", "", null, null, "desc")));
+    assertThat(adapter.summarize(criteria)).as("empty total facet").isEqualTo(expected);
   }
 
   @Test
-  void computesAllAnalyticsSeriesAndUsesTheirActualDateRange() {
+  void shouldComputeSeriesAndActualDateRange_whenAnalyticsFacetsHaveData() {
     aggregateResult =
-        facets()
+        new Document(summaryFacets())
             .append("daily", List.of(bucket("2026-11-10", 3), bucket("2026-11-12", 4)))
-            .append("applications", List.of(bucket("TAPP", 7)))
-            .append("priorities", List.of(bucket("HIGH", 3)))
-            .append("actions", List.of(bucket("READ", 7)))
+            .append("applications", List.of(bucket(APPLICATION, 7)))
+            .append("priorities", List.of(bucket(PRIORITY, 3)))
+            .append("actions", List.of(bucket(ACTION, 7)))
             .append("hours", List.of(bucket("11", 7)));
-    AuditAnalytics result = adapter.analytics(search("", "", "", null, null, "desc"));
-    assertEquals(new AuditSummary(7, 2, 3, 4), result.summary());
-    assertEquals("2026-11-10", result.rangeStart());
-    assertEquals("2026-11-12", result.rangeEnd());
-    assertEquals(7, result.daily().stream().mapToLong(AuditAnalytics.Bucket::count).sum());
-    assertEquals("TAPP", result.applications().getFirst().key());
-    assertEquals("HIGH", result.priorities().getFirst().key());
-    assertEquals("READ", result.actions().getFirst().key());
-    assertEquals("11", result.hours().getFirst().key());
-    assertEquals(clock.instant(), result.generatedAt());
-    assertEquals("America/Lima", result.timezone());
-    Document grouping =
-        pipeline()
-            .get(1)
-            .get("$facet", Document.class)
-            .getList("daily", Document.class)
-            .get(1)
-            .get("$group", Document.class)
-            .get("_id", Document.class)
-            .get("$dateToString", Document.class);
-    assertEquals("America/Lima", grouping.getString("timezone"));
-    assertEquals("%Y-%m-%d", grouping.getString("format"));
+
+    AuditAnalytics result = adapter.analytics(search("", "", "", null, null, DESCENDING));
+
+    assertThat(result).as("analytics summary, date range and generation metadata")
+        .extracting(AuditAnalytics::summary, AuditAnalytics::rangeStart, AuditAnalytics::rangeEnd,
+            AuditAnalytics::generatedAt, AuditAnalytics::timezone)
+        .containsExactly(new AuditSummary(7, 2, 3, 4), "2026-11-10", "2026-11-12",
+            clock.instant(), LIMA);
+    assertThat(result.daily().stream().mapToLong(AuditAnalytics.Bucket::count).sum())
+        .as("total across daily buckets").isEqualTo(7);
+    assertThat(
+        List.of(result.applications(), result.priorities(), result.actions(), result.hours()))
+        .as("application, priority, action and hour categories")
+        .extracting(series -> series.getFirst().key())
+        .containsExactly(APPLICATION, PRIORITY, ACTION, "11");
   }
 
   @Test
-  void analyticsHandlesNullMissingAndEmptyFacetsAndNullCategoryKeys() {
-    AuditAnalytics absent = adapter.analytics(search("", "", "", null, null, "desc"));
-    assertEquals("2026-11-07", absent.rangeStart());
-    assertEquals("2026-11-13", absent.rangeEnd());
-    assertTrue(absent.daily().isEmpty());
+  void shouldGroupAnalyticsByLimaCalendarDate_whenBuildingDailyFacet() {
+    adapter.analytics(search("", "", "", null, null, DESCENDING));
+
+    BsonValue grouping = pipeline().get(1).toBsonDocument().getDocument("$facet")
+        .getArray("daily").get(1).asDocument().getDocument("$group")
+        .getDocument(ID_FIELD).getDocument("$dateToString");
+    assertThat(grouping.asDocument()).as("date grouping timezone and output format")
+        .containsEntry("timezone", new BsonString(LIMA))
+        .containsEntry("format", new BsonString("%Y-%m-%d"));
+  }
+
+  @Test
+  void shouldUseDefaultRange_whenAnalyticsFacetsAreAbsent() {
+    AuditAnalytics absent = adapter.analytics(search("", "", "", null, null, DESCENDING));
+    assertThat(absent).as("default range for absent facets")
+        .extracting(AuditAnalytics::rangeStart, AuditAnalytics::rangeEnd)
+        .containsExactly("2026-11-07", "2026-11-13");
+    assertThat(absent.daily()).as("absent daily facet").isEmpty();
+  }
+
+  @Test
+  void shouldUseDefaultLabelAndCountUndatedRows_whenAnalyticsFacetsAreIncomplete() {
     aggregateResult =
         new Document("daily", List.of())
             .append("priorities", List.of(bucket(null, 1)))
-            .append("undated", List.of(new Document("value", 2)));
-    AuditAnalytics result = adapter.analytics(search("", "", "", null, null, "desc"));
-    assertEquals("Sin dato", result.priorities().getFirst().key());
-    assertEquals(2, result.undated());
-    assertTrue(result.applications().isEmpty());
+            .append("undated", List.of(new Document(FACET_VALUE, 2)));
+    AuditAnalytics result = adapter.analytics(search("", "", "", null, null, DESCENDING));
+    assertThat(result).as("undated rows and missing application facet")
+        .extracting(AuditAnalytics::undated, AuditAnalytics::applications)
+        .containsExactly(2L, List.of());
+    assertThat(result.priorities()).as("display label for an absent priority")
+        .extracting(AuditAnalytics.Bucket::key).containsExactly("Sin dato");
   }
 
   @Test
-  void analyticsHonorsRequestedDateBoundsAndExclusiveMidnight() {
-    Instant from = Instant.parse("2026-11-01T05:00:00Z");
-    Instant to = Instant.parse("2026-11-14T05:00:00Z");
-    AuditAnalytics result = adapter.analytics(search("", "", "", from, to, "desc"));
-    assertEquals("2026-11-01", result.rangeStart());
-    assertEquals("2026-11-13", result.rangeEnd());
+  void shouldUseRequestedRangeWithExclusiveMidnight_whenDatesAreSupplied() {
+    AuditAnalytics result = adapter.analytics(
+        search("", "", "", RANGE_START, RANGE_END, DESCENDING));
+
+    assertThat(result).as("requested inclusive dates displayed by analytics")
+        .extracting(AuditAnalytics::rangeStart, AuditAnalytics::rangeEnd)
+        .containsExactly("2026-11-01", "2026-11-13");
   }
 
   @Test
-  void catalogsRemoveBlankValuesSortResultsAndReadTheRightStoredFields() {
-    stubDistinct("event_message.app_code", List.of("TAPP", "", " ", "B3QX"));
-    stubDistinct("event_priority", List.of("NORMAL", "HIGH", ""));
+  void shouldSortValuesAndRemoveBlanks_whenLoadingCatalogs() {
+    stubDistinct(APP_CODE, List.of(APPLICATION, "", " ", "B3QX"));
+    stubDistinct(EVENT_PRIORITY, List.of("NORMAL", PRIORITY, ""));
     AuditCatalogs result = adapter.catalogs();
-    assertEquals(List.of("B3QX", "TAPP"), result.applications());
-    assertEquals(List.of("HIGH", "NORMAL"), result.priorities());
+
+    assertThat(result.applications()).as("distinct sorted applications without blanks")
+        .containsExactly("B3QX", APPLICATION);
+    assertThat(result.priorities()).as("distinct sorted priorities without blanks")
+        .containsExactly(PRIORITY, "NORMAL");
   }
 
   @Test
-  void healthUsesRealPingCommandAndPropagatesStorageFailures() {
-    MongoDatabase database = mock(MongoDatabase.class);
-    when(mongo.getDb()).thenReturn(database);
+  void shouldSendPingCommand_whenCheckingDatabaseConnection() {
+    MongoDatabase database = Mockito.mock(MongoDatabase.class);
+    Mockito.when(mongo.getDb()).thenReturn(database);
+
     adapter.checkConnection();
-    verify(database).runCommand(new Document("ping", 1));
+
+    Mockito.verify(database).runCommand(new Document("ping", 1));
+  }
+
+  @Test
+  void shouldPropagateStorageFailure_whenDetailLookupFails() {
     MongoException failure = new MongoException("offline");
-    when(collection.find(any(Bson.class))).thenThrow(failure);
-    assertSame(failure, assertThrows(MongoException.class, () -> adapter.findByUid("u1")));
+    Mockito.when(collection.find(any(Bson.class))).thenThrow(failure);
+
+    assertThatThrownBy(() -> adapter.findByUid("u1"))
+        .as("MongoDB lookup failure").isSameAs(failure);
   }
 
   private void stubDistinct(String field, List<String> values) {
-    DistinctIterable<String> iterable = mock(DistinctIterable.class, RETURNS_SELF);
-    when(collection.distinct(eq(field), any(Bson.class), eq(String.class))).thenReturn(iterable);
-    when(iterable.into(any(Collection.class)))
+    DistinctIterable<String> iterable = Mockito.mock(DistinctIterable.class, Mockito.RETURNS_SELF);
+    Mockito.when(collection.distinct(
+        ArgumentMatchers.eq(field), any(Bson.class), ArgumentMatchers.eq(String.class)))
+        .thenReturn(iterable);
+    Mockito.when(iterable.into(any(Collection.class)))
         .thenAnswer(
             invocation -> {
               Collection<String> output = invocation.getArgument(0);
@@ -329,26 +389,22 @@ class MongoAuditQueryAdapterUnitTest {
             });
   }
 
-  private List<Document> pipeline() {
-    ArgumentCaptor<List> capture = ArgumentCaptor.forClass(List.class);
-    verify(collection).aggregate(capture.capture());
+  private List<? extends Bson> pipeline() {
+    ArgumentCaptor<List<? extends Bson>> capture = ArgumentCaptor.captor();
+    Mockito.verify(collection).aggregate(capture.capture());
     return capture.getValue();
   }
 
-  private static Document facets() {
-    return new Document("total", List.of(new Document("value", 7)))
-        .append("applications", List.of(new Document("value", 2)))
-        .append("applicationCount", List.of(new Document("value", 2)))
-        .append("highPriority", List.of(new Document("value", 3)))
-        .append("today", List.of(new Document("value", 4)));
+  private static Map<String, Object> summaryFacets() {
+    return Map.of("total", List.of(new Document(FACET_VALUE, 7)),
+        "applications", List.of(new Document(FACET_VALUE, 2)),
+        "applicationCount", List.of(new Document(FACET_VALUE, 2)),
+        "highPriority", List.of(new Document(FACET_VALUE, 3)),
+        "today", List.of(new Document(FACET_VALUE, 4)));
   }
 
-  private static Document bucket(String key, long count) {
-    return new Document("_id", key).append("count", count);
-  }
-
-  private static BsonDocument bson(Bson value) {
-    return value.toBsonDocument(Document.class, MongoClientSettings.getDefaultCodecRegistry());
+  private static Bson bucket(String key, long count) {
+    return new Document(ID_FIELD, key).append("count", count);
   }
 
   private static AuditSearch search(

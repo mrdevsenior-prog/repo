@@ -31,7 +31,7 @@ class SubmitAuditServiceTest {
       new AuditSubmission(new AuditResult(List.of(new AuditResult.AuditStatus("OK"))), 201);
 
   @Test
-  void doesNotCallOutputPortBeforeSubscription() {
+  void shouldDeferOutputPortCall_whenPublisherIsNotSubscribed() {
     AtomicInteger calls = new AtomicInteger();
     SubmitAuditService service =
         new SubmitAuditService(
@@ -46,7 +46,7 @@ class SubmitAuditServiceTest {
   }
 
   @Test
-  void passesSameEventAndContextToPortAndReturnsExactSubmission() {
+  void shouldReturnExactSubmission_whenPortReceivesOriginalEventAndContext() {
     AtomicReference<AuditEvent> sentEvent = new AtomicReference<>();
     AtomicReference<AuditContext> sentContext = new AtomicReference<>();
     AtomicInteger calls = new AtomicInteger();
@@ -71,7 +71,7 @@ class SubmitAuditServiceTest {
   }
 
   @Test
-  void propagatesReactivePortErrorWithoutSwallowingOrRetrying() {
+  void shouldPropagateErrorOnce_whenPortPublisherFails() {
     IllegalStateException failure = new IllegalStateException("outbound-failed");
     AtomicInteger calls = new AtomicInteger();
     SubmitAuditService service =
@@ -88,7 +88,7 @@ class SubmitAuditServiceTest {
   }
 
   @Test
-  void convertsSynchronousPortFailureIntoReactiveErrorWithoutRetrying() {
+  void shouldEmitErrorOnce_whenPortThrowsSynchronously() {
     IllegalStateException failure = new IllegalStateException("port-failed-before-returning");
     AtomicInteger calls = new AtomicInteger();
     SubmitAuditService service =
@@ -110,7 +110,7 @@ class SubmitAuditServiceTest {
   }
 
   @Test
-  void rejectsNullEventOnSubscriptionWithoutCallingPort() {
+  void shouldRejectWithoutCallingPort_whenEventIsNull() {
     AtomicInteger calls = new AtomicInteger();
     SubmitAuditService service =
         new SubmitAuditService(
@@ -133,7 +133,7 @@ class SubmitAuditServiceTest {
   }
 
   @Test
-  void rejectsNullContextOnSubscriptionWithoutCallingPort() {
+  void shouldRejectWithoutCallingPort_whenContextIsNull() {
     AtomicInteger calls = new AtomicInteger();
     SubmitAuditService service =
         new SubmitAuditService(
@@ -156,12 +156,12 @@ class SubmitAuditServiceTest {
   }
 
   @Test
-  void rejectsNullPortWhenConstructingService() {
+  void shouldRejectConstruction_whenPortIsNull() {
     assertThrows(NullPointerException.class, () -> new SubmitAuditService(null));
   }
 
   @Test
-  void propagatesCancellationToPendingOutputPortPublisher() {
+  void shouldCancelOutputPublisher_whenSubscriberCancels() {
     AtomicBoolean cancelled = new AtomicBoolean();
     AtomicInteger calls = new AtomicInteger();
     SubmitAuditService service =
@@ -180,7 +180,7 @@ class SubmitAuditServiceTest {
   }
 
   @Test
-  void processesEachNewSubscriptionExactlyOnce() {
+  void shouldProcessEachSubscriptionOnce_whenPublisherIsSubscribedTwice() {
     AtomicInteger calls = new AtomicInteger();
     SubmitAuditService service =
         new SubmitAuditService(

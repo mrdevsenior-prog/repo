@@ -1,14 +1,12 @@
 package pe.com.scotiabank.tapp.audit.adapter.in.web.error;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -33,31 +31,38 @@ import pe.com.scotiabank.tapp.audit.application.exception.AuditDeliveryException
 import reactor.test.StepVerifier;
 
 class ReactiveExceptionHandlerUnitTest {
+  private static final String PUBLIC_MESSAGE = "Mensaje público";
+  private static final String PRIVATE_INPUT = "private-input";
+  private static final String PRIVATE_PROVIDER_DATA = "private-provider-data";
   private final ApiExceptionHandler handler = new ApiExceptionHandler();
 
   @ParameterizedTest
   @MethodSource("failures")
-  void mapsEveryDeliveryFailureToItsPublicResponse(
+  void shouldReturnPublicProblem_whenAuditDeliveryFails(
       FailureKind kind, Integer upstream, int expected) {
     StepVerifier.create(
             handler.handleAuditApi(
                 new AuditDeliveryException(
                     kind,
-                    "Mensaje público",
+                    PUBLIC_MESSAGE,
                     upstream,
-                    new IllegalStateException("private-provider-data")),
+                    new IllegalStateException(PRIVATE_PROVIDER_DATA)),
                 exchange()))
         .assertNext(
             response -> {
-              assertEquals(expected, response.getStatusCode().value());
+              assertThat(response.getStatusCode().value())
+                  .as("The HTTP status should match the delivery failure")
+                  .isEqualTo(expected);
               ProblemDetail body = (ProblemDetail) response.getBody();
-              assertEquals("Mensaje público", body.getDetail());
-              if (upstream == null) {
-                assertNull(body.getProperties());
-              } else {
-                assertEquals(upstream, body.getProperties().get("upstream_status"));
-              }
-              assertFalse(body.toString().contains("private-provider-data"));
+              assertThat(body)
+                  .as("The problem detail should expose the public message and producer status")
+                  .extracting(ProblemDetail::getDetail, ProblemDetail::getProperties)
+                  .containsExactly(
+                      PUBLIC_MESSAGE,
+                      upstream == null ? null : Map.of("upstream_status", upstream));
+              assertThat(body.toString())
+                  .as("The problem detail should redact private producer data")
+                  .doesNotContain(PRIVATE_PROVIDER_DATA);
             })
         .expectComplete()
         .verify(Duration.ofSeconds(2));
@@ -74,28 +79,35 @@ class ReactiveExceptionHandlerUnitTest {
   }
 
   @Test
-  void fieldBindingFailuresExposeTheFieldAndHideItsRejectedValue() {
+  void shouldExposeFieldAndRedactValue_whenRequestBindingFails() {
     BeanPropertyBindingResult binding = new BeanPropertyBindingResult(new Object(), "request");
-    binding.addError(new FieldError("request", "account_name", "private-input"));
-    var exception = new WebExchangeBindException(mock(MethodParameter.class), binding);
+    binding.addError(new FieldError("request", "account_name", PRIVATE_INPUT));
+    WebExchangeBindException exception =
+        new WebExchangeBindException(mock(MethodParameter.class), binding);
     StepVerifier.create(
             handler.handleWebExchangeBindException(
                 exception, HttpHeaders.EMPTY, HttpStatus.BAD_REQUEST, exchange()))
         .assertNext(
             response -> {
               ProblemDetail body = (ProblemDetail) response.getBody();
-              assertEquals(400, response.getStatusCode().value());
-              assertTrue(body.getProperties().get("errors").toString().contains("account_name"));
-              assertFalse(body.toString().contains("private-input"));
+              assertThat(response.getStatusCode())
+                  .as("A field binding failure should return HTTP 400")
+                  .isEqualTo(HttpStatus.BAD_REQUEST);
+              assertThat(body.getProperties().get("errors").toString())
+                  .as("The public errors should identify the rejected field")
+                  .contains("account_name");
+              assertThat(body.toString())
+                  .as("The public problem detail should hide the rejected value")
+                  .doesNotContain(PRIVATE_INPUT);
             })
         .verifyComplete();
   }
 
   @Test
-  void methodValidationHandlesFieldsNamedHeadersAndUnnamedParameters() {
+  void shouldIdentifyFailedParameters_whenMethodValidationFails() {
     ParameterErrors fields = mock(ParameterErrors.class);
     when(fields.getFieldErrors())
-        .thenReturn(List.of(new FieldError("request", "event_message", "private-input")));
+        .thenReturn(List.of(new FieldError("request", "event_message", PRIVATE_INPUT)));
     ParameterValidationResult named = mock(ParameterValidationResult.class);
     MethodParameter namedParameter = mock(MethodParameter.class);
     when(namedParameter.getParameterName()).thenReturn("apiVersion");
@@ -110,17 +122,16 @@ class ReactiveExceptionHandlerUnitTest {
         .assertNext(
             response -> {
               ProblemDetail body = (ProblemDetail) response.getBody();
-              String errors = body.getProperties().get("errors").toString();
-              assertTrue(errors.contains("event_message"));
-              assertTrue(errors.contains("apiVersion"));
-              assertTrue(errors.contains("header"));
-              assertFalse(errors.contains("private-input"));
+              assertThat(body.getProperties().get("errors").toString())
+                  .as("The public errors should name the parameters and omit private input")
+                  .contains("event_message", "apiVersion", "header")
+                  .doesNotContain(PRIVATE_INPUT);
             })
         .verifyComplete();
   }
 
   @Test
-  void missingHeadersAndMalformedJsonUseSanitizedErrorDetails() {
+  void shouldIdentifyHeader_whenRequiredHeaderIsMissing() {
     MissingRequestValueException missing = mock(MissingRequestValueException.class);
     when(missing.getName()).thenReturn("x-channel-id");
     StepVerifier.create(
@@ -128,20 +139,32 @@ class ReactiveExceptionHandlerUnitTest {
                 missing, HttpHeaders.EMPTY, HttpStatus.BAD_REQUEST, exchange()))
         .assertNext(
             response -> {
-              assertEquals(400, response.getStatusCode().value());
-              assertTrue(response.getBody().toString().contains("x-channel-id"));
+              assertThat(response.getStatusCode())
+                  .as("Missing a required header should return HTTP 400")
+                  .isEqualTo(HttpStatus.BAD_REQUEST);
+              assertThat(response.getBody().toString())
+                  .as("The public problem detail should identify the missing header")
+                  .contains("x-channel-id");
             })
         .verifyComplete();
+  }
+
+  @Test
+  void shouldReturnSanitizedProblem_whenRequestJsonIsMalformed() {
     StepVerifier.create(
             handler.handleServerWebInputException(
-                new ServerWebInputException("private-input"),
+                new ServerWebInputException(PRIVATE_INPUT),
                 HttpHeaders.EMPTY,
                 HttpStatus.BAD_REQUEST,
                 exchange()))
         .assertNext(
             response -> {
-              assertEquals(400, response.getStatusCode().value());
-              assertFalse(response.getBody().toString().contains("private-input"));
+              assertThat(response.getStatusCode())
+                  .as("Malformed JSON should return HTTP 400")
+                  .isEqualTo(HttpStatus.BAD_REQUEST);
+              assertThat(response.getBody().toString())
+                  .as("The public problem detail should hide the rejected JSON input")
+                  .doesNotContain(PRIVATE_INPUT);
             })
         .verifyComplete();
   }

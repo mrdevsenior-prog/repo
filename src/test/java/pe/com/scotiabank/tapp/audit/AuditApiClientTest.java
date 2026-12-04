@@ -69,7 +69,7 @@ class AuditApiClientTest {
   }
 
   @Test
-  void defersEveryExchangeUntilSubscriptionAndCreatesColdPublisher() {
+  void shouldDeferEachExchange_whenColdPublisherIsSubscribed() {
     AtomicInteger calls = new AtomicInteger();
     AuditApiClient client =
         client(
@@ -100,7 +100,7 @@ class AuditApiClientTest {
   }
 
   @Test
-  void sendsPostToConfiguredUrlWithAllFourHeadersAndJsonMediaTypes() {
+  void shouldSendPostWithAllHeadersAndJson_whenAuditEventIsSubmitted() {
     AuditApiClient client =
         client(
             request -> {
@@ -129,7 +129,7 @@ class AuditApiClientTest {
 
   @ParameterizedTest
   @ValueSource(ints = {200, 201})
-  void mapsSuccessfulResponseAndPreservesProviderStatus(int status) {
+  void shouldMapResponseAndPreserveStatus_whenProviderSucceeds(int status) {
     AuditApiClient client = client(request -> Mono.just(response(status, SUCCESS)));
 
     StepVerifier.create(client.send(EVENT, CONTEXT))
@@ -142,7 +142,7 @@ class AuditApiClientTest {
 
   @ParameterizedTest
   @ValueSource(ints = {400, 401, 503})
-  void preservesHttpRejectionCauseAndBodyForLocalDiagnosisWithoutRetrying(int status) {
+  void shouldPreserveCauseAndDiagnosticBodyWithoutRetry_whenProviderRejects(int status) {
     String providerBody = "{\"detail\":\"private-provider-data\"}";
     AtomicInteger calls = new AtomicInteger();
     AuditApiClient client =
@@ -189,7 +189,7 @@ class AuditApiClientTest {
         "not-json",
         "null"
       })
-  void rejectsMalformedOrContractInvalidSuccessfulResponses(String body) {
+  void shouldRejectResponse_whenSuccessfulBodyDoesNotMatchContract(String body) {
     AuditApiClient client = client(request -> Mono.just(response(200, body)));
 
     StepVerifier.create(client.send(EVENT, CONTEXT))
@@ -199,7 +199,7 @@ class AuditApiClientTest {
 
   @ParameterizedTest
   @ValueSource(ints = {200, 204})
-  void rejectsEmptySuccessfulResponse(int status) {
+  void shouldRejectResponse_whenSuccessfulBodyIsEmpty(int status) {
     AuditApiClient client = client(request -> Mono.just(response(status, "")));
 
     StepVerifier.create(client.send(EVENT, CONTEXT))
@@ -209,7 +209,7 @@ class AuditApiClientTest {
 
   @ParameterizedTest
   @ValueSource(ints = {301, 302, 303, 307, 308})
-  void rejectsRedirectResponseAndDoesNotPerformAnotherExchange(int status) {
+  void shouldRejectResponseWithoutAnotherExchange_whenProviderRedirects(int status) {
     AtomicInteger calls = new AtomicInteger();
     AuditApiClient client =
         client(
@@ -232,7 +232,7 @@ class AuditApiClientTest {
   }
 
   @Test
-  void mapsConnectionFailureToUnavailableAndRetainsCause() {
+  void shouldReportUnavailableAndRetainCause_whenConnectionFails() {
     WebClientRequestException cause =
         new WebClientRequestException(
             new ConnectException("connection refused"), HttpMethod.POST, URL, new HttpHeaders());
@@ -255,7 +255,7 @@ class AuditApiClientTest {
   }
 
   @Test
-  void mapsRawTimeoutToTimeoutAndRetainsCause() {
+  void shouldReportTimeoutAndRetainCause_whenExchangeTimesOut() {
     TimeoutException cause = new TimeoutException("exchange deadline");
     AuditApiClient client = client(request -> Mono.error(cause));
 
@@ -269,7 +269,7 @@ class AuditApiClientTest {
   }
 
   @Test
-  void mapsWrappedReadTimeoutToTimeoutInsteadOfUnavailable() {
+  void shouldReportTimeout_whenRequestFailureWrapsReadTimeout() {
     WebClientRequestException cause =
         new WebClientRequestException(
             ReadTimeoutException.INSTANCE, HttpMethod.POST, URL, new HttpHeaders());
@@ -285,7 +285,7 @@ class AuditApiClientTest {
   }
 
   @Test
-  void mapsWrappedConnectTimeoutToTimeoutInsteadOfUnavailable() {
+  void shouldReportTimeout_whenRequestFailureWrapsConnectTimeout() {
     WebClientRequestException cause =
         new WebClientRequestException(
             new ConnectTimeoutException("connect deadline"),
@@ -304,7 +304,7 @@ class AuditApiClientTest {
   }
 
   @Test
-  void mapsTimeoutWhileReadingSuccessfulBodyToTimeout() {
+  void shouldReportTimeout_whenReadingSuccessfulBodyTimesOut() {
     AuditApiClient client =
         client(
             request ->
@@ -320,7 +320,7 @@ class AuditApiClientTest {
   }
 
   @Test
-  void mapsTimeoutWhileReadingRejectedBodyToTimeout() {
+  void shouldReportTimeout_whenReadingRejectionBodyTimesOut() {
     AuditApiClient client =
         client(
             request ->
@@ -336,7 +336,7 @@ class AuditApiClientTest {
   }
 
   @Test
-  void discardsUnreadableRejectionBodyAndRetainsStatusAndBufferLimitCause() {
+  void shouldDiscardBodyAndRetainStatusAndCause_whenRejectionBodyExceedsLimit() {
     DataBufferLimitException readFailure = new DataBufferLimitException("response limit");
     AuditApiClient client =
         client(
@@ -363,7 +363,7 @@ class AuditApiClientTest {
   }
 
   @Test
-  void propagatesCancellationToPendingOutboundExchange() {
+  void shouldCancelPendingExchange_whenSubscriptionIsDisposed() {
     AtomicBoolean cancelled = new AtomicBoolean();
     AtomicInteger calls = new AtomicInteger();
     AuditApiClient client =
