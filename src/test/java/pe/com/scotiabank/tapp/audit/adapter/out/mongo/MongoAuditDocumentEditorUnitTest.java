@@ -54,9 +54,8 @@ class MongoAuditDocumentEditorUnitTest {
   @Test
   void shouldPreserveStoredBsonTypes_whenPreparingEditableCopy() {
     long identifier = 9_007_199_254_740_993L;
-    Map<String, Object> event = Document.parse("""
-        {"event_timestamp":{"$date":"%s"}}
-        """.formatted(AT));
+    Map<String, Object> event =
+        Document.parse("{\"event_timestamp\":{\"$date\":\"%s\"}}".formatted(AT));
     event.put(ID_FIELD, ID);
     event.put(UID_FIELD, ORIGINAL_UID);
     event.put(REVISION_FIELD, 2L);

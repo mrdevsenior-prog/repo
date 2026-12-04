@@ -104,9 +104,7 @@ class MongoAuditQueryAdapterUnitTest {
   void shouldProjectStoredEvent_whenSearchingMatchingRows() {
     Instant timestamp = Instant.parse("2026-11-13T16:00:00Z");
     rows.add(
-        Document.parse("""
-            {"event_timestamp":{"$date":"%s"}}
-            """.formatted(timestamp))
+        Document.parse("{\"event_timestamp\":{\"$date\":\"%s\"}}".formatted(timestamp))
             .append("uid", "u1")
             .append("account_name", "user")
             .append("audit_action", ACTION)
