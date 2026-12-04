@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mockStatic;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.beans.BeanUtils;
 import org.springframework.boot.SpringApplication;
 
 class ApplicationEntryPointUnitTest {
@@ -12,7 +13,7 @@ class ApplicationEntryPointUnitTest {
   void shouldStartSpringWithProvidedArguments_whenMainIsInvoked() {
     String[] arguments = {"--server.port=0"};
     try (MockedStatic<SpringApplication> spring = mockStatic(SpringApplication.class)) {
-      assertDoesNotThrow(AuditApplication::new);
+      assertDoesNotThrow(() -> BeanUtils.instantiateClass(AuditApplication.class));
       spring.verifyNoInteractions();
 
       AuditApplication.main(arguments);

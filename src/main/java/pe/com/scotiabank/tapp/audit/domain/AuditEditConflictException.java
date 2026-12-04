@@ -16,7 +16,11 @@ public final class AuditEditConflictException extends RuntimeException {
   }
 
   public AuditEditConflictException(Reason reason, String message) {
-    super(message);
+    this(reason, message, null);
+  }
+
+  public AuditEditConflictException(Reason reason, String message, Throwable cause) {
+    super(message, cause);
     this.reason = reason;
   }
 

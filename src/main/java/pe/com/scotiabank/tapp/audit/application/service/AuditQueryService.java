@@ -17,26 +17,32 @@ public final class AuditQueryService implements AuditQueryUseCase {
     this.queries = queries;
   }
 
+  @Override
   public AuditPage search(AuditSearch search) {
     return queries.search(search);
   }
 
+  @Override
   public AuditSummary summarize(AuditSearch search) {
     return queries.summarize(search);
   }
 
+  @Override
   public AuditAnalytics analytics(AuditSearch search) {
     return queries.analytics(search);
   }
 
+  @Override
   public AuditCatalogs catalogs() {
     return queries.catalogs();
   }
 
+  @Override
   public void checkConnection() {
     queries.checkConnection();
   }
 
+  @Override
   public Map<String, Object> detail(String uid) {
     if (uid == null || uid.isBlank() || uid.length() > 200) {
       throw new IllegalArgumentException("El identificador del evento no es válido.");

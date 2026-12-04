@@ -1,22 +1,17 @@
 package pe.com.scotiabank.tapp.audit.adapter.out.mongo;
 
-import static com.mongodb.client.model.Filters.and;
-import static com.mongodb.client.model.Filters.eq;
-import static com.mongodb.client.model.Filters.exists;
-import static com.mongodb.client.model.Filters.or;
-import static com.mongodb.client.model.Updates.combine;
-import static com.mongodb.client.model.Updates.inc;
-import static com.mongodb.client.model.Updates.set;
-
 import com.mongodb.ErrorCategory;
 import com.mongodb.MongoException;
 import com.mongodb.client.MongoCollection;
+import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.FindOneAndReplaceOptions;
 import com.mongodb.client.model.FindOneAndUpdateOptions;
 import com.mongodb.client.model.IndexOptions;
 import com.mongodb.client.model.Projections;
 import com.mongodb.client.model.ReturnDocument;
+import com.mongodb.client.model.Updates;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -41,11 +36,15 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Repository
 public class MongoAuditEditAdapter implements AuditEditPort {
+  private static final String ID = "_id";
+  private static final String UID = "uid";
   private static final String REVISION = "edit_revision";
   private static final String MESSAGE = "event_message";
   private static final String UID_INDEX = "uid_unique";
+  private static final String INVALID_JSON =
+      "El documento debe ser un objeto Extended JSON válido.";
   private static final Map<String, Object> UID_INDEX_OPTIONS =
-      Map.of("name", UID_INDEX, "key", new Document("uid", 1), "unique", true, "sparse", true);
+      Map.of("name", UID_INDEX, "key", new Document(UID, 1), "unique", true, "sparse", true);
   private static final JsonWriterSettings EDITOR_JSON =
       JsonWriterSettings.builder().outputMode(JsonMode.EXTENDED).indent(true).build();
   private static final JsonMapper STRICT_JSON =
@@ -65,12 +64,12 @@ public class MongoAuditEditAdapter implements AuditEditPort {
 
   @Override
   public Map<String, Object> update(String uid, AuditEventEdit changes) {
-    MongoCollection<Document> events = mongo.getCollection(collectionName);
-    Document current =
-        requireEvent(events, uid, Projections.include("_id", REVISION, MESSAGE));
+    MongoCollection<? extends Map<String, Object>> events = mongo.getCollection(collectionName);
+    Map<String, Object> current =
+        requireEvent(events, uid, Projections.include(ID, REVISION, MESSAGE));
     List<Bson> conditions = conditions(current, uid, changes.expectedRevision());
     if (changes.description() != null) {
-      if (current.containsKey(MESSAGE) && !(current.get(MESSAGE) instanceof Document)) {
+      if (current.containsKey(MESSAGE) && !(current.get(MESSAGE) instanceof Map<?, ?>)) {
         throw new IllegalArgumentException(
             "La descripción de este registro no se puede modificar por su formato original.");
       }
@@ -82,9 +81,9 @@ public class MongoAuditEditAdapter implements AuditEditPort {
                   List.of(new Document("$type", "$" + MESSAGE), List.of("object", "missing")))));
     }
 
-    Document updated =
+    Map<String, Object> updated =
         events.findOneAndUpdate(
-            and(conditions),
+            Filters.and(conditions),
             updates(changes),
             new FindOneAndUpdateOptions()
                 .returnDocument(ReturnDocument.AFTER)
@@ -94,70 +93,75 @@ public class MongoAuditEditAdapter implements AuditEditPort {
 
   @Override
   public AuditEditableDocument editable(String uid) {
-    Document event = requireEvent(mongo.getCollection(collectionName), uid, new Document());
+    Map<String, Object> event =
+        requireEvent(mongo.getCollection(collectionName), uid, new Document());
     long expected = revision(event);
-    event.remove("_id");
+    event.remove(ID);
     event.remove(REVISION);
-    return new AuditEditableDocument(expected, event.toJson(EDITOR_JSON));
+    return new AuditEditableDocument(expected, new Document(event).toJson(EDITOR_JSON));
   }
 
   @Override
   public Map<String, Object> replace(String uid, AuditEditableDocument replacement) {
-    Document edit = parse(replacement.document());
-    MongoCollection<Document> events = mongo.getCollection(collectionName);
-    Document current = requireEvent(events, uid, Projections.include("_id", REVISION));
+    Map<String, Object> edit = parse(replacement.document());
+    MongoCollection<? extends Map<String, Object>> events = mongo.getCollection(collectionName);
+    Map<String, Object> current = requireEvent(events, uid, Projections.include(ID, REVISION));
     long expected = replacement.expectedRevision();
     List<Bson> conditions = conditions(current, uid, expected);
-    String newUid = edit.getString("uid");
+    String newUid = (String) edit.get(UID);
     if (!uid.equals(newUid)) {
       prepareRename(events, newUid);
     }
 
-    Document target = new Document("_id", current.get("_id")).append(REVISION, expected + 1);
+    Map<String, Object> target = new LinkedHashMap<>();
+    target.put(ID, current.get(ID));
+    target.put(REVISION, expected + 1);
     target.putAll(edit);
     try {
       return result(
-          events.findOneAndReplace(
-              and(conditions),
-              target,
-              new FindOneAndReplaceOptions()
-                  .returnDocument(ReturnDocument.AFTER)
-                  .maxTime(5, TimeUnit.SECONDS)));
+          mongo.getCollection(collectionName)
+              .findOneAndReplace(
+                  Filters.and(conditions),
+                  new Document(target),
+                  new FindOneAndReplaceOptions()
+                      .returnDocument(ReturnDocument.AFTER)
+                      .maxTime(5, TimeUnit.SECONDS)));
     } catch (MongoException exception) {
       if (isDuplicate(exception)) {
-        throw duplicateUid();
+        throw duplicateUid(exception);
       }
       throw exception;
     }
   }
 
-  private static Document parse(String json) {
-    Document document;
+  private static Map<String, Object> parse(String json) {
+    Map<String, Object> document;
     try {
-      if (!STRICT_JSON.readTree(json).isObject()) {
-        throw new IllegalArgumentException();
-      }
-      document = Document.parse(json);
+      document = STRICT_JSON.readTree(json).isObject() ? Document.parse(json) : null;
     } catch (JacksonException | BSONException | IllegalArgumentException exception) {
-      throw new IllegalArgumentException("El documento debe ser un objeto Extended JSON válido.");
+      throw new IllegalArgumentException(INVALID_JSON, exception);
     }
-    if (document.containsKey("_id") || document.containsKey(REVISION)) {
+    if (document == null) {
+      throw new IllegalArgumentException(INVALID_JSON);
+    }
+    if (document.containsKey(ID) || document.containsKey(REVISION)) {
       throw new IllegalArgumentException("_id y edit_revision son campos reservados.");
     }
-    if (!(document.get("uid") instanceof String uid) || uid.isBlank() || uid.length() > 200) {
+    if (!(document.get(UID) instanceof String uid) || uid.isBlank() || uid.length() > 200) {
       throw new IllegalArgumentException(
           "El campo uid debe ser un texto no vacío de hasta 200 caracteres.");
     }
     return document;
   }
 
-  private static void prepareRename(MongoCollection<Document> events, String uid) {
-    if (events.find(eq("uid", uid))
-            .projection(Projections.include("_id"))
+  private static void prepareRename(
+      MongoCollection<? extends Map<String, Object>> events, String uid) {
+    if (events.find(Filters.eq(UID, uid))
+            .projection(Projections.include(ID))
             .maxTime(5, TimeUnit.SECONDS)
             .first()
         != null) {
-      throw duplicateUid();
+      throw duplicateUid(null);
     }
 
     try {
@@ -166,13 +170,14 @@ public class MongoAuditEditAdapter implements AuditEditPort {
               .anyMatch(index -> index.entrySet().containsAll(UID_INDEX_OPTIONS.entrySet()));
       if (!hasUniqueIndex) {
         events.createIndex(
-            new Document("uid", 1), new IndexOptions().name(UID_INDEX).unique(true).sparse(true));
+            new Document(UID, 1), new IndexOptions().name(UID_INDEX).unique(true).sparse(true));
       }
     } catch (MongoException exception) {
       if (isDuplicate(exception) || exception.getCode() == 85 || exception.getCode() == 86) {
         throw new AuditEditConflictException(
             Reason.UID_INDEX_CONFLICT,
-            "Revisa los UID duplicados y el índice uid_unique antes de cambiar el UID.");
+            "Revisa los UID duplicados y el índice uid_unique antes de cambiar el UID.",
+            exception);
       }
       throw exception;
     }
@@ -182,43 +187,48 @@ public class MongoAuditEditAdapter implements AuditEditPort {
     return ErrorCategory.fromErrorCode(exception.getCode()) == ErrorCategory.DUPLICATE_KEY;
   }
 
-  private static AuditEditConflictException duplicateUid() {
-    return new AuditEditConflictException(Reason.DUPLICATE_UID, "Ya existe un evento con ese UID.");
+  private static AuditEditConflictException duplicateUid(Throwable cause) {
+    return new AuditEditConflictException(
+        Reason.DUPLICATE_UID, "Ya existe un evento con ese UID.", cause);
   }
 
-  private static Document requireEvent(MongoCollection<Document> events, String uid, Bson fields) {
-    Document event =
-        events.find(eq("uid", uid)).projection(fields).maxTime(5, TimeUnit.SECONDS).first();
+  private static Map<String, Object> requireEvent(
+      MongoCollection<? extends Map<String, Object>> events, String uid, Bson fields) {
+    Map<String, Object> event =
+        events.find(Filters.eq(UID, uid)).projection(fields).maxTime(5, TimeUnit.SECONDS).first();
     if (event == null) {
       throw new NoSuchElementException("No se encontró el evento solicitado.");
     }
     return event;
   }
 
-  private static long revision(Document event) {
+  private static long revision(Map<String, Object> event) {
     if (event.getOrDefault(REVISION, 0L) instanceof Number revision) {
       return revision.longValue();
     }
     throw new AuditEditConflictException();
   }
 
-  private static List<Bson> conditions(Document event, String uid, long expected) {
+  private static List<Bson> conditions(Map<String, Object> event, String uid, long expected) {
     if (revision(event) != expected) {
       throw new AuditEditConflictException();
     }
-    return new ArrayList<>(List.of(eq("_id", event.get("_id")), eq("uid", uid), version(expected)));
+    return new ArrayList<>(
+        List.of(Filters.eq(ID, event.get(ID)), Filters.eq(UID, uid), version(expected)));
   }
 
-  private static Map<String, Object> result(Document event) {
+  private static Map<String, Object> result(Map<String, Object> event) {
     if (event == null) {
       throw new AuditEditConflictException();
     }
-    return MongoAuditDocumentJson.from(event);
+    return MongoAuditDocumentJsonMapper.from(event);
   }
 
   private static Bson version(long expected) {
-    Bson matchesExpected = eq(REVISION, expected);
-    return expected == 0 ? or(matchesExpected, exists(REVISION, false)) : matchesExpected;
+    Bson matchesExpected = Filters.eq(REVISION, expected);
+    return expected == 0
+        ? Filters.or(matchesExpected, Filters.exists(REVISION, false))
+        : matchesExpected;
   }
 
   private static Bson updates(AuditEventEdit changes) {
@@ -227,16 +237,16 @@ public class MongoAuditEditAdapter implements AuditEditPort {
     addIfSupplied(updates, "session_identifier", changes.sessionIdentifier());
     addIfSupplied(updates, MESSAGE + ".app_operation_description", changes.description());
     if (changes.priority() != null) {
-      updates.add(set("event_priority", changes.priority()));
-      updates.add(set("event_priority_code", changes.priorityCode()));
+      updates.add(Updates.set("event_priority", changes.priority()));
+      updates.add(Updates.set("event_priority_code", changes.priorityCode()));
     }
-    updates.add(inc(REVISION, 1L));
-    return combine(updates);
+    updates.add(Updates.inc(REVISION, 1L));
+    return Updates.combine(updates);
   }
 
   private static void addIfSupplied(List<Bson> updates, String field, String value) {
     if (value != null) {
-      updates.add(set(field, value));
+      updates.add(Updates.set(field, value));
     }
   }
 }

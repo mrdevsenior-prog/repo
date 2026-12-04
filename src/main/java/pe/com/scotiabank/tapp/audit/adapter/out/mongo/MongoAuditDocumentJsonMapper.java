@@ -8,8 +8,8 @@ import java.util.Map;
 import org.bson.types.Decimal128;
 import org.bson.types.ObjectId;
 
-final class MongoAuditDocumentJson {
-  private MongoAuditDocumentJson() {}
+final class MongoAuditDocumentJsonMapper {
+  private MongoAuditDocumentJsonMapper() {}
 
   static Map<String, Object> from(Map<String, ?> document) {
     Map<String, Object> output = new LinkedHashMap<>();
@@ -33,7 +33,7 @@ final class MongoAuditDocumentJson {
       return output;
     }
     if (value instanceof List<?> list) {
-      return list.stream().map(MongoAuditDocumentJson::normalize).toList();
+      return list.stream().map(MongoAuditDocumentJsonMapper::normalize).toList();
     }
     if (value instanceof byte[] bytes) {
       return Base64.getEncoder().encodeToString(bytes);

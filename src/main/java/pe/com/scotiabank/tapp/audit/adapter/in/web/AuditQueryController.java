@@ -112,7 +112,8 @@ public class AuditQueryController {
     try {
       return OffsetDateTime.parse(value).toInstant();
     } catch (DateTimeParseException exception) {
-      throw new IllegalArgumentException("Las fechas deben tener formato ISO 8601 y zona horaria.");
+      throw new IllegalArgumentException(
+          "Las fechas deben tener formato ISO 8601 y zona horaria.", exception);
     }
   }
 }

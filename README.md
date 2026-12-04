@@ -186,7 +186,7 @@ La suite MongoDB crea una base temporal `audit_query_test_<UUID>`, carga documen
 
 Las 188 pruebas de integración del POST usan un producer HTTP simulado en un puerto aleatorio, sin enviar datos a una API real. Incluyen los casos recuperados de la POC y comprueban JSON completo, veinte detalles, cabeceras, fechas, validación, estados HTTP, fallos de conexión y timeouts. Las nueve pruebas de arquitectura comprueban las dependencias del backend completo.
 
-`build` ejecuta también Checkstyle y PMD. `pmdMain` revisa el código de envío y los contratos compartidos, `pmdTest` revisa todas las pruebas Java y `pmdDemo` revisa el cargador demo. La cobertura unitaria y las pruebas de arquitectura abarcan todo el backend. Los reportes de análisis están en `build/reports/checkstyle/` y `build/reports/pmd/`.
+`build` ejecuta también Checkstyle y PMD. `pmdMain` revisa todo el código Java de producción, `pmdTest` revisa todas las pruebas Java y `pmdDemo` revisa el cargador demo. La cobertura unitaria y las pruebas de arquitectura abarcan todo el backend. Los reportes de análisis están en `build/reports/checkstyle/` y `build/reports/pmd/`.
 
 La compilación de producción de Angular verifica TypeScript y las plantillas con modo estricto. La UI no utiliza datos de ejemplo como sustituto silencioso de una conexión fallida.
 
