@@ -10,6 +10,8 @@ import com.mongodb.client.model.IndexOptions;
 import com.mongodb.client.model.Projections;
 import com.mongodb.client.model.ReturnDocument;
 import com.mongodb.client.model.Updates;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import edu.umd.cs.findbugs.annotations.SuppressMatchType;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,6 +58,10 @@ public class MongoAuditEditAdapter implements AuditEditPort {
   private final MongoTemplate mongo;
   private final String collectionName;
 
+  @SuppressFBWarnings(
+      value = "EI_EXPOSE_REP2",
+      matchType = SuppressMatchType.EXACT,
+      justification = "The adapter uses the shared MongoTemplate configured by Spring.")
   public MongoAuditEditAdapter(
       MongoTemplate mongo, @Value("${app.mongodb.collection}") String collectionName) {
     this.mongo = mongo;

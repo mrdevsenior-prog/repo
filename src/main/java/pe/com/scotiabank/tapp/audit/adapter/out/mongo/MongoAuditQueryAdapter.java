@@ -5,6 +5,8 @@ import com.mongodb.client.model.Aggregates;
 import com.mongodb.client.model.CountOptions;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Projections;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import edu.umd.cs.findbugs.annotations.SuppressMatchType;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -60,6 +62,10 @@ public class MongoAuditQueryAdapter implements AuditQueryPort {
   private final String collectionName;
   private final Clock clock;
 
+  @SuppressFBWarnings(
+      value = "EI_EXPOSE_REP2",
+      matchType = SuppressMatchType.EXACT,
+      justification = "The adapter uses the shared MongoTemplate configured by Spring.")
   public MongoAuditQueryAdapter(
       MongoTemplate mongo, @Value("${app.mongodb.collection}") String collectionName, Clock clock) {
     this.mongo = mongo;

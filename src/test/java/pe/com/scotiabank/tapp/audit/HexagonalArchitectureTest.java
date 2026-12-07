@@ -1,11 +1,17 @@
 package pe.com.scotiabank.tapp.audit;
 
+import static com.tngtech.archunit.core.domain.Dependency.Predicates.dependency;
+import static com.tngtech.archunit.core.domain.Dependency.Predicates.dependencyTarget;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.Dependency;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.conditions.ArchConditions;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
@@ -13,6 +19,7 @@ import reactor.core.publisher.Mono;
 class HexagonalArchitectureTest {
 
   private static final String ROOT = "pe.com.scotiabank.tapp.audit";
+  private static final String AUDIT_EDIT_SERVICE = ROOT + ".application.service.AuditEditService";
 
   @Test
   void shouldAllowOnlyJavaAndDomainDependencies_whenCheckingDomainLayer() {
@@ -26,19 +33,26 @@ class HexagonalArchitectureTest {
   }
 
   @Test
-  void shouldAllowOnlyCoreAndReactiveStreamsDependencies_whenCheckingApplicationLayer() {
+  void shouldAllowCoreReactiveStreamsAndAnalysisMetadata_whenCheckingApplicationLayer() {
+    DescribedPredicate<Dependency> spotBugsMetadata =
+        dependency(AUDIT_EDIT_SERVICE, "edu.umd.cs.findbugs.annotations.SuppressFBWarnings")
+            .or(
+                dependency(
+                    AUDIT_EDIT_SERVICE, "edu.umd.cs.findbugs.annotations.SuppressMatchType"));
     assertProductionArchitecture(
         classes()
             .that()
             .resideInAPackage(ROOT + ".application..")
-            .should()
-            .onlyDependOnClassesThat()
-            .resideInAnyPackage(
-                "java..",
-                ROOT + ".domain..",
-                ROOT + ".application..",
-                "reactor.core.publisher..",
-                "org.reactivestreams.."));
+            .should(
+                ArchConditions.onlyHaveDependenciesWhere(
+                    dependencyTarget(
+                            JavaClass.Predicates.resideInAnyPackage(
+                                "java..",
+                                ROOT + ".domain..",
+                                ROOT + ".application..",
+                                "reactor.core.publisher..",
+                                "org.reactivestreams.."))
+                        .or(spotBugsMetadata))));
   }
 
   @Test

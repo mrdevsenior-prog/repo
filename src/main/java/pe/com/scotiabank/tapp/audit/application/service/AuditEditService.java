@@ -1,5 +1,7 @@
 package pe.com.scotiabank.tapp.audit.application.service;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import edu.umd.cs.findbugs.annotations.SuppressMatchType;
 import java.util.Map;
 import pe.com.scotiabank.tapp.audit.application.port.in.EditAuditEventUseCase;
 import pe.com.scotiabank.tapp.audit.application.port.out.AuditEditPort;
@@ -9,6 +11,10 @@ import pe.com.scotiabank.tapp.audit.domain.AuditEventEdit;
 public final class AuditEditService implements EditAuditEventUseCase {
   private final AuditEditPort edits;
 
+  @SuppressFBWarnings(
+      value = "EI_EXPOSE_REP2",
+      matchType = SuppressMatchType.EXACT,
+      justification = "The injected edit port owns storage operations and is shared by design.")
   public AuditEditService(AuditEditPort edits) {
     this.edits = edits;
   }

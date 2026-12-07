@@ -1,5 +1,7 @@
 package pe.com.scotiabank.tapp.audit.adapter.in.web;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import edu.umd.cs.findbugs.annotations.SuppressMatchType;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -18,6 +20,10 @@ import tools.jackson.databind.JsonNode;
 public class AuditEditController {
   private final EditAuditEventUseCase service;
 
+  @SuppressFBWarnings(
+      value = "EI_EXPOSE_REP2",
+      matchType = SuppressMatchType.EXACT,
+      justification = "The controller delegates to a shared Spring-managed use case.")
   public AuditEditController(EditAuditEventUseCase service) {
     this.service = service;
   }
