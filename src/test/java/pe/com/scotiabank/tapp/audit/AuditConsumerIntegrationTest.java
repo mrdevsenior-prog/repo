@@ -40,11 +40,13 @@ import org.springframework.boot.reactor.netty.NettyWebServer;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.web.server.reactive.context.ReactiveWebServerApplicationContext;
 import org.springframework.core.io.buffer.DataBufferLimitException;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import pe.com.scotiabank.tapp.audit.adapter.in.web.dto.AuditLogRequest;
@@ -66,10 +68,11 @@ import tools.jackson.databind.node.ObjectNode;
 @SpringBootTest(
     classes = AuditApplication.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = {
-      "management.health.mongo.enabled=false",
-      "spring.mongodb.uri=mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=100&connectTimeoutMS=100"
-    })
+    properties =
+        "spring.autoconfigure.exclude="
+            + "org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration,"
+            + "org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration")
+@MockitoBean(types = MongoTemplate.class)
 class AuditConsumerIntegrationTest {
 
   private static final String PATH = "/api/v1/audit/security/log";

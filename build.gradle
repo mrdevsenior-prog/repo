@@ -81,11 +81,30 @@ tasks.named('processResources') {
     from('frontend/dist/audit-query/browser') { into 'static' }
 }
 
+def mongoIntegrationSuite = '**/MongoApiIntegrationTest.class'
+def mongoTestUri = providers.environmentVariable('MONGODB_TEST_URI').filter { !it.isBlank() }
+
 tasks.named('test', Test) {
     useJUnitPlatform()
-    inputs.property('mongoIntegrationEnabled', providers.environmentVariable('MONGODB_TEST_URI')
-            .map { true }.orElse(false))
+    exclude mongoIntegrationSuite
     testLogging { events 'failed', 'skipped'; exceptionFormat = 'full' }
+}
+
+def mongoIntegrationTest = tasks.register('mongoIntegrationTest', Test) {
+    group = 'verification'
+    description = 'Ejecuta las pruebas de persistencia contra el MongoDB de pruebas'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform()
+    include mongoIntegrationSuite
+    shouldRunAfter 'test'
+    onlyIf('MONGODB_TEST_URI está definida') { mongoTestUri.isPresent() }
+    outputs.upToDateWhen { false }
+    testLogging { events 'failed', 'skipped'; exceptionFormat = 'full' }
+}
+
+if (mongoTestUri.isPresent()) {
+    tasks.named('check') { dependsOn mongoIntegrationTest }
 }
 
 tasks.named('jar') { enabled = false }

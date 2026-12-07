@@ -175,16 +175,18 @@ Para colecciones grandes, un DBA puede aplicar manualmente `scripts/create-query
 .\gradlew.bat test
 ```
 
-Las pruebas de dominio verifican límites, ordenamiento permitido y fechas. Para ejecutar también las pruebas HTTP de integración con MongoDB real:
+Las pruebas de dominio verifican límites, ordenamiento permitido y fechas. La tarea `test` incluye las pruebas HTTP del POST con el productor simulado y `MongoTemplate` reemplazado por un mock de Mockito. Se puede ejecutar sin configurar MongoDB.
+
+Para ejecutar la suite de persistencia con MongoDB real, configura la URI de pruebas y ejecuta su tarea.
 
 ```powershell
 $env:MONGODB_TEST_URI = 'mongodb://localhost:27017/?serverSelectionTimeoutMS=3000'
-.\gradlew.bat test --rerun-tasks
+.\gradlew.bat mongoIntegrationTest
 ```
 
-La suite MongoDB crea una base temporal `audit_query_test_<UUID>`, carga documentos sintéticos y prueba filtros, fechas, orden, paginación, resumen, estadísticas, detalle dinámico, catálogos, errores y servicio de Angular; finalmente elimina solo su propia base. Las estadísticas se comprueban sobre el conjunto completo y con filtros combinados, agrupación horaria de Lima, categorías ausentes y fechas inválidas. La conexión de test necesita permiso para crear y borrar esa base temporal. Si `MONGODB_TEST_URI` no está definida, esas pruebas se omiten explícitamente. Reporte: `build/reports/tests/test/index.html`.
+La suite MongoDB crea una base temporal `audit_query_test_<UUID>`, carga documentos sintéticos y prueba filtros, fechas, orden, paginación, resumen, estadísticas, detalle dinámico, catálogos, errores y servicio de Angular. Al terminar elimina su propia base. La conexión de prueba necesita permiso para crear y borrar esa base temporal. `check` incluye `mongoIntegrationTest` cuando `MONGODB_TEST_URI` está configurada. Gradle escribe los reportes en `build/reports/tests/test/` y `build/reports/tests/mongoIntegrationTest/`.
 
-Las 188 pruebas de integración del POST usan un producer HTTP simulado en un puerto aleatorio, sin enviar datos a una API real. Incluyen los casos recuperados de la POC y comprueban JSON completo, veinte detalles, cabeceras, fechas, validación, estados HTTP, fallos de conexión y timeouts. Las nueve pruebas de arquitectura comprueban las dependencias del backend completo.
+Las pruebas de integración del POST usan un productor HTTP simulado en un puerto aleatorio. Comprueban JSON completo, veinte detalles, cabeceras, fechas, validación, estados HTTP, fallos de conexión y timeouts. Las nueve pruebas de arquitectura comprueban las dependencias del backend completo.
 
 `build` ejecuta también Checkstyle y PMD. `pmdMain` revisa todo el código Java de producción, `pmdTest` revisa todas las pruebas Java y `pmdDemo` revisa el cargador demo. La cobertura unitaria y las pruebas de arquitectura abarcan todo el backend. Los reportes de análisis están en `build/reports/checkstyle/` y `build/reports/pmd/`.
 

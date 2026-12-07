@@ -35,9 +35,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -45,8 +47,10 @@ import tools.jackson.databind.node.ObjectNode;
     classes = AuditApplication.class,
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties =
-        "spring.mongodb.uri=mongodb://localhost:1/"
-            + "?serverSelectionTimeoutMS=100&connectTimeoutMS=100")
+        "spring.autoconfigure.exclude="
+            + "org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration,"
+            + "org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration")
+@MockitoBean(types = MongoTemplate.class)
 class AuditSubmissionIntegrationTest {
   private static final String PATH = "/api/v1/audit/security/log";
   private static final String LOCAL_HTTP = "http://localhost:";
