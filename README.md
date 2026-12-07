@@ -65,7 +65,7 @@ El repositorio contiene el código fuente del frontend y del backend. Tras compi
 java -jar build/libs/audit-query-monolith-1.0.0.jar
 ```
 
-Para MongoDB autenticado, establece `MONGODB_URI` en el entorno de ejecución y utiliza una cuenta con rol `read` sobre la base elegida. `MONGODB_DATABASE` debe indicar explícitamente la base correspondiente. No incluyas credenciales en Angular ni en el repositorio. En producción integra la autenticación corporativa en el backend o en el gateway antes de ampliar el acceso; la POC escucha en loopback por defecto.
+Los valores locales están en `src/main/resources/application.yml`. Para MongoDB autenticado, establece `MONGODB_URI` en el entorno de ejecución y utiliza una cuenta con rol `read` sobre la base elegida. `MONGODB_DATABASE` debe indicar explícitamente la base correspondiente. No incluyas credenciales en Angular ni en el repositorio. En producción integra la autenticación corporativa en el backend o en el gateway.
 
 ## Enviar Log Audit al producer
 
