@@ -528,16 +528,6 @@ class MongoApiIntegrationTest {
   }
 
   @Test
-  void shouldServeAngular_whenRootIsRequested() throws IOException, InterruptedException {
-    HttpResponse<String> response =
-        http.send(
-            HttpRequest.newBuilder(URI.create(base() + "/")).GET().build(),
-            HttpResponse.BodyHandlers.ofString());
-    assertThat(response.statusCode()).as("response HTTP status").isEqualTo(200);
-    assertThat(response.body()).as("Angular root and script").contains("<app-root>", "main-");
-  }
-
-  @Test
   void shouldCountAllEvents_whenAnalyticsIsRequestedAlongsidePaginatedResults()
       throws IOException, InterruptedException {
     assertThat(json("/events?size=1").get(ITEMS).size()).as("event page size").isOne();

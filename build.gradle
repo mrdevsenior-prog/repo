@@ -7,7 +7,7 @@ plugins {
 
 group = 'pe.com.scotiabank.tapp'
 version = '1.0.0'
-description = 'Envío de Log Audit y consulta MongoDB con Angular y Material en un único JAR'
+description = 'Backend de Log Audit con WebFlux y MongoDB'
 
 java {
     toolchain { languageVersion = JavaLanguageVersion.of(25) }
@@ -44,34 +44,6 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.named('compileJava', JavaCompile) {
     options.compilerArgs.add('-Amapstruct.suppressGeneratorTimestamp=true')
-}
-
-def windows = System.getProperty('os.name').toLowerCase().contains('windows')
-def npmExecutable = providers.gradleProperty('npmExecutable').getOrElse(windows ? 'npm.cmd' : 'npm')
-
-tasks.register('frontendInstall', Exec) {
-    workingDir 'frontend'
-    commandLine npmExecutable, 'ci', '--no-fund', '--no-audit'
-    inputs.files('frontend/package.json', 'frontend/package-lock.json')
-    outputs.dir('frontend/node_modules')
-    onlyIf { !providers.gradleProperty('skipFrontend').isPresent() }
-}
-
-tasks.register('frontendBuild', Exec) {
-    dependsOn 'frontendInstall'
-    workingDir 'frontend'
-    commandLine npmExecutable, 'run', 'build'
-    inputs.dir('frontend/src')
-    inputs.dir('frontend/public')
-    inputs.files('frontend/angular.json', 'frontend/tsconfig.json', 'frontend/tsconfig.app.json',
-            'frontend/package.json', 'frontend/package-lock.json')
-    outputs.dir('frontend/dist/audit-query/browser')
-    onlyIf { !providers.gradleProperty('skipFrontend').isPresent() }
-}
-
-tasks.named('processResources') {
-    dependsOn 'frontendBuild'
-    from('frontend/dist/audit-query/browser') { into 'static' }
 }
 
 def mongoIntegrationSuite = '**/MongoApiIntegrationTest.class'

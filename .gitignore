@@ -4,9 +4,6 @@ release/
 .tools/
 .runtime/
 .env
-frontend/node_modules/
-frontend/dist/
-frontend/.angular/
 *.log
 .idea/
 *.iml

@@ -4,9 +4,6 @@
 .runtime
 .env
 build
-frontend/node_modules
-frontend/.angular
-frontend/dist
 *.zip
 **/build
 **/.gradle

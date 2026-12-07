@@ -3,7 +3,6 @@ package pe.com.scotiabank.tapp.audit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -292,14 +291,15 @@ class AuditSubmissionIntegrationTest {
   }
 
   @Test
-  void shouldServeAngularShell_whenRootPageIsRequested() throws IOException, InterruptedException {
-    HttpResponse<String> response =
+  void shouldReturnNotFound_whenRootPageIsRequested() throws IOException, InterruptedException {
+    HttpResponse<Void> response =
         client.send(
             HttpRequest.newBuilder(URI.create(base() + "/")).GET().build(),
-            HttpResponse.BodyHandlers.ofString());
-    assertEquals(200, response.statusCode(), "The root page should return HTTP 200");
-    assertTrue(
-        response.body().contains("<app-root>"), "The root page should contain the Angular app");
+            HttpResponse.BodyHandlers.discarding());
+    assertEquals(
+        HttpStatus.NOT_FOUND.value(),
+        response.statusCode(),
+        "The root page should return HTTP 404");
   }
 
   private HttpResponse<String> postWithProducerRejection(int status)
