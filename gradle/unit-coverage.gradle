@@ -7,6 +7,32 @@ tasks.withType(Test).configureEach {
     jacoco { includes = ['pe.com.scotiabank.tapp.*'] }
 }
 
+def testReportXml = layout.buildDirectory.file('reports/jacoco/test/jacocoTestReport.xml')
+def testReport = tasks.named('jacocoTestReport', JacocoReport) {
+    dependsOn tasks.named('test')
+    reports {
+        xml.required = true
+        xml.outputLocation = testReportXml
+    }
+}
+tasks.named('test') { finalizedBy testReport }
+
+def compassReportDirectory = providers.gradleProperty('compassReportDir')
+        .map { file(it) }
+        .orElse(providers.provider {
+            def mount = new File('/mnt/writeable')
+            mount.isAbsolute() && mount.isDirectory() ? mount : null
+        }).orNull
+
+if (compassReportDirectory != null) {
+    def exportCompassReport = tasks.register('exportCompassJacocoReport', Copy) {
+        dependsOn testReport
+        from testReportXml
+        into compassReportDirectory
+    }
+    testReport.configure { finalizedBy exportCompassReport }
+}
+
 tasks.register('unitTest', Test) {
     group = 'verification'
     description = 'Pruebas unitarias sin suites de integración ni arquitectura'

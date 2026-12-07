@@ -145,7 +145,7 @@ Desde la raíz del repositorio:
 .\gradlew.bat unitTestCoverageVerification
 ```
 
-JaCoCo **0.8.16** mide únicamente la tarea `unitTest` del proyecto. Las suites `*IntegrationTest` y `*ArchitectureTest` quedan fuera de esa medición. Las 175 pruebas unitarias usan dobles en memoria; no requieren MongoDB ni un producer HTTP real.
+La verificación de cobertura con JaCoCo **0.8.16** mide la tarea `unitTest`. Las suites `*IntegrationTest` y `*ArchitectureTest` quedan fuera de esa medición. Las 175 pruebas unitarias usan dobles en memoria y se ejecutan sin MongoDB ni un producer HTTP real.
 
 | Métrica del backend | Cubierto | Cobertura |
 | --- | --- | --- |
@@ -163,6 +163,8 @@ Reportes generados:
 - HTML: `build/reports/jacoco/unitTest/html/index.html`.
 - XML: `build/reports/jacoco/unitTest/unitTestCoverage.xml`.
 - CSV: `build/reports/jacoco/unitTest/unitTestCoverage.csv`.
+
+La tarea `test` genera además `build/reports/jacoco/test/jacocoTestReport.xml`. En Compass, Gradle copia el XML a `/mnt/writeable/jacocoTestReport.xml` cuando está montado `/mnt/writeable`. Para validar esa exportación localmente, pasa `-PcompassReportDir=<directorio>` al ejecutar `test`.
 
 La suite completa contiene 389 casos: 175 unitarios, 205 de integración y nueve de arquitectura. Se retiraron las pruebas de los adaptadores y arranques duplicados al consolidar los proyectos. `build` ejecuta esa suite y además la tarea unitaria separada para verificar su cobertura.
 
