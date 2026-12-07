@@ -17,13 +17,6 @@ repositories { mavenCentral() }
 
 springBoot { mainClass = 'pe.com.scotiabank.tapp.audit.AuditApplication' }
 
-sourceSets {
-    demo {
-        compileClasspath += sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.runtimeClasspath
-    }
-}
-
 dependencies {
     def spotbugsAnnotations = 'com.github.spotbugs:spotbugs-annotations:4.9.8'
     compileOnly spotbugsAnnotations
@@ -108,13 +101,6 @@ if (mongoTestUri.isPresent()) {
 }
 
 tasks.named('jar') { enabled = false }
-
-tasks.register('seedDemo', JavaExec) {
-    group = 'application'
-    description = 'Inserta datos sintéticos únicamente en una base terminada en _demo'
-    classpath = sourceSets.demo.runtimeClasspath
-    mainClass = 'pe.com.scotiabank.tapp.audit.demo.SeedDemo'
-}
 
 apply from: "$rootDir/gradle/unit-coverage.gradle"
 apply from: "$rootDir/gradle/static-analysis.gradle"

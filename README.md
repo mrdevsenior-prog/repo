@@ -105,19 +105,6 @@ En otra terminal, desde la raíz del proyecto:
 
 Abre http://localhost:4200. El proxy de desarrollo envía `/api/**` al backend en `127.0.0.1:8080`. `-PskipFrontend` omite la instalación y compilación de Angular; en el empaquetado final utiliza `build` sin esa opción, salvo que ya hayas compilado la interfaz.
 
-## Datos sintéticos opcionales
-
-La carga de ejemplo es una herramienta separada del JAR de la aplicación. Solo acepta bases cuyo nombre termine en `_demo`, no elimina documentos y utiliza upsert por UID.
-
-```powershell
-$env:MONGODB_URI = 'mongodb://localhost:27017/?serverSelectionTimeoutMS=3000'
-$env:MONGODB_DATABASE = 'lineage_audit_demo'
-.\gradlew.bat seedDemo -PskipFrontend
-java -jar build/libs/audit-query-monolith-1.0.0.jar
-```
-
-Se insertan 36 eventos identificados como sintéticos, con fechas relativas al momento de carga. Ejecutar de nuevo conserva la primera copia. Para consultar los datos reales, restablece `MONGODB_DATABASE=lineage_audit` y la URI correspondiente.
-
 ## Docker Compose
 
 Con Docker en ejecución:
@@ -126,13 +113,7 @@ Con Docker en ejecución:
 docker compose up --build -d
 ```
 
-Abre http://localhost:8080. Este entorno utiliza su propia instancia MongoDB y la base **`lineage_audit_demo`**, inicialmente vacía. MongoDB se expone en `localhost:27018`, evitando el puerto 27017 del consumer. Para poblarlo, ejecuta desde el host con Java 25:
-
-```powershell
-$env:MONGODB_URI = 'mongodb://localhost:27018/?serverSelectionTimeoutMS=3000'
-$env:MONGODB_DATABASE = 'lineage_audit_demo'
-.\gradlew.bat seedDemo -PskipFrontend
-```
+Abre http://localhost:8080. El entorno local utiliza su propia instancia de MongoDB y la base `lineage_audit_demo`, inicialmente vacía. MongoDB se expone en `localhost:27018`.
 
 El contenedor de la aplicación ejecuta un solo JAR con un usuario sin privilegios. MongoDB es la dependencia de datos, no un segundo backend.
 
@@ -188,7 +169,7 @@ La suite MongoDB crea una base temporal `audit_query_test_<UUID>`, carga documen
 
 Las pruebas de integración del POST usan un productor HTTP simulado en un puerto aleatorio. Comprueban JSON completo, veinte detalles, cabeceras, fechas, validación, estados HTTP, fallos de conexión y timeouts. Las nueve pruebas de arquitectura comprueban las dependencias del backend completo.
 
-`build` ejecuta también Checkstyle y PMD. `pmdMain` revisa todo el código Java de producción, `pmdTest` revisa todas las pruebas Java y `pmdDemo` revisa el cargador demo. La cobertura unitaria y las pruebas de arquitectura abarcan todo el backend. Los reportes de análisis están en `build/reports/checkstyle/` y `build/reports/pmd/`.
+`build` ejecuta también Checkstyle y PMD. `pmdMain` revisa todo el código Java de producción y `pmdTest` revisa todas las pruebas Java. La cobertura unitaria y las pruebas de arquitectura abarcan todo el backend. Los reportes de análisis están en `build/reports/checkstyle/` y `build/reports/pmd/`.
 
 La compilación de producción de Angular verifica TypeScript y las plantillas con modo estricto. La UI no utiliza datos de ejemplo como sustituto silencioso de una conexión fallida.
 
@@ -209,7 +190,7 @@ JaCoCo **0.8.16** mide únicamente la tarea `unitTest` del proyecto. Las suites 
 | Métodos medidos | 158 de 158 | **100%** |
 | Clases medidas | 43 de 43 | **100%** |
 
-La medición incluye todas las clases de producción, las configuraciones, el punto de entrada y los mappers generados por MapStruct, sin exclusiones de clases de producción. El cargador demo pertenece a un source set separado del código de producción y no forma parte del JAR. Este reporte corresponde al backend Java; Angular se valida mediante su compilación de producción.
+La medición incluye todas las clases de producción, las configuraciones, el punto de entrada y los mappers generados por MapStruct. Este reporte corresponde al backend Java. Angular se valida mediante su compilación de producción.
 
 `unitTestCoverageVerification` exige al menos **99% de líneas y 99% de ramas** y forma parte de `check` y `build`: una regresión por debajo de cualquiera de esos límites falla la compilación. No utiliza los archivos de cobertura de la tarea `test`, que también ejecuta integración.
 
@@ -250,7 +231,6 @@ src/main/java/.../adapter/common/   Contratos compartidos de los adaptadores
 src/main/java/.../adapter/in/       Consulta y envío HTTP, DTOs, mappers y errores
 src/main/java/.../adapter/out/      MongoDB y cliente HTTP del producer
 src/main/java/.../bootstrap/        Configuración de consulta, envío y reloj
-src/demo/java/                     Carga sintética separada
 src/test/java/                     Pruebas unitarias, integración y arquitectura
 ```
 
@@ -314,7 +294,7 @@ domain/
     AuditResult.java
 ```
 
-El inventario contiene el código Java de producción, las pruebas y la herramienta de carga demo en el mismo `src`. `AuditSubmissionController` importa directamente `pe.com.scotiabank.tapp.audit.adapter.common.http.AuditHttpHeaderConstants`, disponible en ese mismo árbol de fuentes.
+El código Java de producción está en `src/main` y las pruebas están en `src/test`. `AuditSubmissionController` importa directamente `pe.com.scotiabank.tapp.audit.adapter.common.http.AuditHttpHeaderConstants`, disponible en el árbol de producción.
 
 El controlador de consulta depende de `AuditQueryUseCase`, cuyo servicio utiliza `AuditQueryPort`, implementado por el adaptador MongoDB. El controlador de envío depende de `SubmitAuditUseCase`, cuyo servicio utiliza `SendAuditPort`, implementado por `AuditApiClient`. Estas capas son paquetes dentro del mismo proyecto.
 
