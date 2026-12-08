@@ -1,7 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { api, ApiError, downloadJson, errorMessage, type AuditEditableDocument } from './api';
+import { downloadJson } from '@/core/browser/downloadJson';
+import { ApiError } from '@/core/http/client';
+import { Icon } from '@/core/ui/Icon';
+import { api, errorMessage } from '@/features/audit/api/client';
+import type { AuditEditableDocument } from '@/features/audit/model/types';
+import { ExcelButton } from '../ExcelButton';
 import { EventEditForm } from './EventEditForm';
-import { ExcelButton, Icon } from './ui';
 import './detail.css';
 
 interface DetailProps {

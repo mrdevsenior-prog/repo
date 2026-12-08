@@ -1,5 +1,5 @@
 import type { Row, SheetData } from 'write-excel-file/browser';
-import type { AuditAnalytics, AuditPage, CountBucket } from '../react/api';
+import type { AuditAnalytics, AuditPage, CountBucket } from '@/features/audit/model/types';
 
 export type AuditExcelSource =
   | { kind: 'page'; data: AuditPage | null }

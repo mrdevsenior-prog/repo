@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type Ref } from 'react';
+import { Icon } from '@/core/ui/Icon';
 import { EventArrayEditor } from './EventArrayEditor';
-import { Icon } from './ui';
 import './event-edit-form.css';
 
 type AuditDocument = Record<string, unknown>;

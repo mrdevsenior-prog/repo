@@ -1,0 +1,29 @@
+replicaCount: 2
+epm: ""
+
+service:
+  port: 8080
+
+appContext: /
+
+health:
+  http:
+    path: /health
+  initialDelaySeconds: 30
+
+ingress:
+  enabled: true
+  pathPrefix: /
+
+resources:
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 512Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4

@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
-import { downloadJson, type AuditAnalytics, type CountBucket } from './api';
-import { ExcelButton, Icon } from './ui';
+import { downloadJson } from '@/core/browser/downloadJson';
+import { Icon } from '@/core/ui/Icon';
+import type { AuditAnalytics, CountBucket } from '@/features/audit/model/types';
+import { ExcelButton } from '../ExcelButton';
 import './dashboard.css';
 
 interface DashboardProps {

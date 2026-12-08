@@ -1,0 +1,5 @@
+sonarStrategy: RUN
+checkmarxStrategy: RUN
+fortifyStrategy: RUN
+blackduckStrategy: SKIP
+snykScaStrategy: TRIGGER_ONLY

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Icon } from './ui';
+import { Icon } from '@/core/ui/Icon';
 import './event-array-editor.css';
 
 interface EventArrayEditorProps {

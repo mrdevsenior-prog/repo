@@ -1,0 +1,114 @@
+#!groovy
+@Library('pipeline-utils') _
+
+def buildFrontend() {
+    dir('frontend') {
+        sh '''
+            set +x
+            if [ -n "${ARTIFACTORY_NPMRC:-}" ]; then
+                export NPM_CONFIG_USERCONFIG="$ARTIFACTORY_NPMRC"
+            fi
+            if [ -n "${CORPORATE_CA:-}" ]; then
+                export NODE_EXTRA_CA_CERTS="$CORPORATE_CA"
+            fi
+            npm ci --no-audit --no-fund
+            npm run build
+        '''
+    }
+}
+
+pipeline {
+    agent any
+
+    options {
+        ansiColor('xterm')
+        timestamps()
+        timeout(time: 30, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+        disableConcurrentBuilds()
+    }
+
+    tools {
+        nodejs 'NodeJS 24'
+    }
+
+    parameters {
+        booleanParam(name: 'Sonar', defaultValue: true, description: 'Ejecutar Sonar')
+        booleanParam(name: 'Fortify', defaultValue: true, description: 'Ejecutar Fortify')
+        booleanParam(name: 'BlackDuck', defaultValue: false, description: 'Ejecutar Black Duck según build.yaml')
+        booleanParam(name: 'BuildImage', defaultValue: false, description: 'Construir la imagen corporativa en el agente')
+        string(name: 'ImageRepository', defaultValue: 'log-audit-frontend', description: 'Nombre de la imagen sin etiqueta')
+        string(name: 'ArtifactoryNpmrcId', defaultValue: '', description: 'ID del archivo .npmrc en Jenkins Credentials')
+        string(name: 'CorporateCaId', defaultValue: '', description: 'ID del archivo PEM de la CA en Jenkins Credentials')
+    }
+
+    stages {
+        stage('Build') {
+            steps {
+                script {
+                    def bindings = []
+                    if (params.ArtifactoryNpmrcId.trim()) {
+                        bindings.add(file(credentialsId: params.ArtifactoryNpmrcId.trim(), variable: 'ARTIFACTORY_NPMRC'))
+                    }
+                    if (params.CorporateCaId.trim()) {
+                        bindings.add(file(credentialsId: params.CorporateCaId.trim(), variable: 'CORPORATE_CA'))
+                    }
+                    if (bindings) {
+                        withCredentials(bindings) { buildFrontend() }
+                    } else {
+                        buildFrontend()
+                    }
+                }
+            }
+        }
+
+        stage('Code Quality') {
+            when {
+                expression { params.Sonar || params.Fortify || params.BlackDuck }
+            }
+            steps {
+                dir('frontend') {
+                    sh 'node scripts/configure-ci.mjs'
+                    script {
+                        codeQuality.runCodeQuality(params.Fortify, params.BlackDuck, params.Sonar)
+                    }
+                }
+            }
+        }
+
+        stage('Site Build') {
+            when {
+                expression { params.BuildImage }
+            }
+            steps {
+                script {
+                    if (!params.ArtifactoryNpmrcId.trim() || !params.CorporateCaId.trim() || !params.ImageRepository.trim()) {
+                        error('Completa ArtifactoryNpmrcId, CorporateCaId e ImageRepository para construir la imagen.')
+                    }
+                }
+                withCredentials([
+                    file(credentialsId: params.ArtifactoryNpmrcId.trim(), variable: 'ARTIFACTORY_NPMRC'),
+                    file(credentialsId: params.CorporateCaId.trim(), variable: 'CORPORATE_CA')
+                ]) {
+                    withEnv(["FRONTEND_IMAGE=${params.ImageRepository.trim()}:${env.BUILD_NUMBER}"]) {
+                        dir('frontend') {
+                            sh '''
+                                set +x
+                                if [ -z "${CORPORATE_BUILDER_IMAGE:-}" ] || [ -z "${CORPORATE_RUNTIME_IMAGE:-}" ]; then
+                                    echo 'Define CORPORATE_BUILDER_IMAGE y CORPORATE_RUNTIME_IMAGE en el job.' >&2
+                                    exit 1
+                                fi
+                                docker buildx build --load -f Dockerfile.corporate \
+                                    --build-arg "CORPORATE_BUILDER_IMAGE=$CORPORATE_BUILDER_IMAGE" \
+                                    --build-arg "CORPORATE_RUNTIME_IMAGE=$CORPORATE_RUNTIME_IMAGE" \
+                                    --secret "id=npmrc,src=$ARTIFACTORY_NPMRC" \
+                                    --secret "id=corp_ca,src=$CORPORATE_CA" \
+                                    --tag "$FRONTEND_IMAGE" .
+                            '''
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

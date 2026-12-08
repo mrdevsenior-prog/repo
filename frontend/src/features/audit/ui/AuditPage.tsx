@@ -1,24 +1,23 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent, MouseEvent } from 'react';
-import { ApiError, api, downloadJson, errorMessage } from './api';
-import type { AuditAnalytics, AuditCatalogs, AuditEvent, AuditPage, AuditSummary, SearchQuery } from './api';
-import { Dashboard } from './Dashboard';
-import { EventDetail } from './EventDetail';
-import { ExcelButton, Icon, useTheme } from './ui';
-import './app.css';
+import { downloadJson } from '@/core/browser/downloadJson';
+import { ApiError } from '@/core/http/client';
+import { useTheme } from '@/core/theme/useTheme';
+import { Icon } from '@/core/ui/Icon';
+import { api, errorMessage } from '../api/client';
+import { dayRange, emptyFilters, presetRange, priorityLabel, readSearch, serializeFilters, toApiQuery } from '../model/search';
+import type { Period, SortKey, View } from '../model/search';
+import type { AuditAnalytics, AuditCatalogs, AuditPage as AuditResultPage, AuditSummary } from '../model/types';
+import { Dashboard } from './dashboard/Dashboard';
+import { ExcelButton } from './ExcelButton';
+import { EventDetail } from './events/EventDetail';
+import { EventTable, Paginator } from './events/EventTable';
+import './audit-page.css';
 
-type View = 'dashboard' | 'events';
-type Period = 'all' | 'today' | '7' | '30' | 'custom';
-type SortKey = 'timestamp' | 'account' | 'application' | 'priority';
-type Filters = Pick<SearchQuery, 'q' | 'application' | 'priority' | 'from' | 'to'>;
-type Request = Filters & Pick<SearchQuery, 'page' | 'size' | 'direction'> & { view: View; sort: SortKey };
+type Results = { page: AuditResultPage; summary: AuditSummary; analytics: AuditAnalytics | null };
 
-type Results = { page: AuditPage; summary: AuditSummary; analytics: AuditAnalytics | null };
-
-const emptyFilters: Filters = { q: '', application: '', priority: '', from: '', to: '' };
 const emptyCatalogs: AuditCatalogs = { applications: [], priorities: [] };
 const formatter = new Intl.NumberFormat('es-PE');
-const dateFormatter = new Intl.DateTimeFormat('es-PE', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'America/Lima' });
 const timeFormatter = new Intl.DateTimeFormat('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: 'America/Lima' });
 
 const periods = [ ['all', 'Todos'], ['today', 'Hoy'], ['7', '7 días'], ['30', '30 días'] ] as const;
@@ -30,63 +29,12 @@ const metrics = [
   { key: 'today', label: 'Eventos de hoy', icon: 'clock', tone: 'violet', caption: 'Registrados hoy, hora de Lima' },
 ] as const;
 
-function priorityLabel(priority: string): string {
-  return ({ HIGH: 'Alta', CRITICAL: 'Crítica', MEDIUM: 'Media', NORMAL: 'Normal', LOW: 'Baja', INFO: 'Informativa' } as Record<string, string>)[priority] || priority || 'Sin prioridad';
-}
-
-function dayRange(day: string, count = 1): Pick<Filters, 'from' | 'to'> {
-  const start = new Date(`${day}T00:00:00Z`);
-  const end = new Date(start);
-  start.setUTCDate(start.getUTCDate() - count + 1);
-  end.setUTCDate(end.getUTCDate() + 1);
-  return { from: start.toISOString().slice(0, 16), to: end.toISOString().slice(0, 16) };
-}
-
-function presetRange(period: Exclude<Period, 'custom'>): Pick<Filters, 'from' | 'to'> {
-  if (period === 'all') return { from: '', to: '' };
-  const limaDay = new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 10);
-  return dayRange(limaDay, period === 'today' ? 1 : Number(period));
-}
-
-function readLocation() {
-  const params = new URLSearchParams(location.search);
-  const view: View = params.get('view') === 'events' ? 'events' : 'dashboard';
-  const filters: Filters = {
-    q: params.get('q') ?? '', application: params.get('application') ?? '', priority: params.get('priority') ?? '',
-    from: params.get('from') ?? '', to: params.get('to') ?? '',
-  };
-  const hasDates = params.has('from') || params.has('to');
-  const defaultWeek = view === 'dashboard' && !hasDates && !['q', 'application', 'priority'].some(key => params.has(key));
-  const period: Period = hasDates ? 'custom' : defaultWeek ? '7' : 'all';
-  const values = defaultWeek ? { ...filters, ...presetRange('7') } : filters;
-  const request: Request = { ...values, view, page: 0, size: 10, sort: 'timestamp', direction: 'desc' };
-  return { filters: values, period, hasDates, request };
-}
-
-function toApiQuery(request: Request): SearchQuery | null {
-  const { view: _view, from, to, q, ...rest } = request;
-  const fromDate = from ? new Date(`${from}-05:00`) : null;
-  const toDate = to ? new Date(`${to}-05:00`) : null;
-  if ((fromDate && Number.isNaN(fromDate.getTime())) || (toDate && Number.isNaN(toDate.getTime())) || (fromDate && toDate && fromDate >= toDate)) {
-    return null;
-  }
-  return { ...rest, q: q.trim(), from: fromDate?.toISOString() ?? '', to: toDate?.toISOString() ?? '' };
-}
-
-function reflectFilters({ view, q, application, priority, from, to }: Request) {
-  const params = new URLSearchParams({ view });
-  for (const [key, value] of Object.entries({ q, application, priority, from, to })) {
-    if (value.trim()) params.set(key, value.trim());
-  }
-  history.replaceState(history.state, '', `${location.pathname}?${params}${location.hash}`);
-}
-
 function menuOptions(values: string[], selected: string): string[] {
   return selected && !values.includes(selected) ? [selected, ...values] : values;
 }
 
-export default function App() {
-  const [initial] = useState(readLocation);
+export function AuditPage() {
+  const [initial] = useState(() => readSearch(location.search));
   const [filters, setFilters] = useState(initial.filters);
   const [period, setPeriod] = useState<Period>(initial.period);
   const [showDates, setShowDates] = useState(initial.hasDates);
@@ -116,7 +64,8 @@ export default function App() {
     }
 
     const controller = new AbortController();
-    reflectFilters(request);
+    const params = serializeFilters(request);
+    history.replaceState(history.state, '', `${location.pathname}?${params}${location.hash}`);
     setLoading(true);
     setError('');
     void api.search(query, request.view === 'dashboard', controller.signal).then(next => {
@@ -376,70 +325,4 @@ export default function App() {
       {detailUid && <EventDetail key={detailUid} uid={detailUid} onClose={closeDetail} />}
     </div>
   );
-}
-
-const tableColumns: { label: string; sort?: SortKey }[] = [
-  { label: 'Fecha y hora', sort: 'timestamp' }, { label: 'Evento / Operación' }, { label: 'Usuario', sort: 'account' },
-  { label: 'Aplicación', sort: 'application' }, { label: 'Prioridad', sort: 'priority' }, { label: 'Acciones' },
-];
-
-function EventTable({ items, sort, direction, onSort, onOpen }: {
-  items: AuditEvent[]; sort: SortKey; direction: SearchQuery['direction'];
-  onSort: (key: SortKey) => void; onOpen: (uid: string) => void;
-}) {
-  return (
-    <div className="audit-table-scroll" role="region" aria-label="Tabla de eventos" tabIndex={0}>
-      <table className="audit-event-table">
-        <thead><tr>{tableColumns.map(column => {
-          const key = column.sort;
-          const current = key === sort;
-          return <th key={column.label} scope="col" aria-sort={current ? direction === 'asc' ? 'ascending' : 'descending' : undefined}>
-            {key ? <button type="button" onClick={() => onSort(key)}>{column.label}{current && <span aria-hidden="true">{direction === 'asc' ? '↑' : '↓'}</span>}</button> : column.label}
-          </th>;
-        })}</tr></thead>
-        <tbody>{items.map((event, index) => {
-          const timestamp = event.eventTimestamp ? new Date(event.eventTimestamp) : null;
-          const date = timestamp && !Number.isNaN(timestamp.getTime()) ? timestamp : null;
-          const label = event.operationNumber || event.uid;
-          const tone = ['HIGH', 'CRITICAL'].includes(event.priority) ? 'high' : event.priority === 'LOW' ? 'low' : 'default';
-          return <tr key={event.uid || `${label}-${index}`} data-openable={Boolean(event.uid)} tabIndex={event.uid ? 0 : undefined} aria-label={`Evento ${label || 'sin identificador'}`}
-            onClick={() => event.uid && onOpen(event.uid)} onKeyDown={key => {
-              if (key.target === key.currentTarget && event.uid && (key.key === 'Enter' || key.key === ' ')) {
-                key.preventDefault();
-                onOpen(event.uid);
-              }
-            }}>
-            <td>{date ? <><time dateTime={date.toISOString()}>{dateFormatter.format(date)}</time><span className="audit-cell-secondary audit-mono">{timeFormatter.format(date)}</span></> : 'Sin fecha'}</td>
-            <td><strong className="audit-event-title" title={event.description}>{event.description || event.action || 'Evento de auditoría'}</strong><span className="audit-cell-secondary audit-mono">{label || 'Sin identificador'}</span></td>
-            <td>{event.accountName || '—'}<span className="audit-cell-secondary">{event.action || '—'}</span></td>
-            <td><span className="audit-application-badge">{event.applicationCode || 'Sin código'}</span></td>
-            <td><span className={`audit-priority audit-priority--${tone}`} title={event.priority}>{priorityLabel(event.priority)}</span></td>
-            <td><button type="button" className="button audit-detail-button" disabled={!event.uid} aria-label={`Ver detalle de ${label}`} onClick={click => { click.stopPropagation(); onOpen(event.uid); }}><Icon name="file" /> Ver detalle</button></td>
-          </tr>;
-        })}</tbody>
-      </table>
-    </div>
-  );
-}
-
-function Paginator({ total, index, size, disabled, onChange }: {
-  total: number; index: number; size: number; disabled: boolean;
-  onChange: (index: number, size?: number) => void;
-}) {
-  const lastIndex = Math.max(0, Math.ceil(total / size) - 1);
-  const first = total ? Math.min(index * size + 1, total) : 0;
-  const last = Math.min((index + 1) * size, total);
-  return <nav className="audit-pagination" aria-label="Paginación de eventos">
-    <label>Eventos por página <select value={size} disabled={disabled} onChange={event => {
-      const next = Number(event.target.value);
-      onChange(Math.floor(index * size / next), next);
-    }}>{[10, 25, 50, 100].map(option => <option key={option}>{option}</option>)}</select></label>
-    <span aria-live="polite">{formatter.format(first)}–{formatter.format(last)} de {formatter.format(total)}</span>
-    <div className="audit-pagination-buttons">
-      <button type="button" className="icon-button" aria-label="Primera página" title="Primera página" disabled={disabled || index === 0} onClick={() => onChange(0)}>«</button>
-      <button type="button" className="icon-button" aria-label="Página anterior" title="Página anterior" disabled={disabled || index === 0} onClick={() => onChange(index - 1)}>‹</button>
-      <button type="button" className="icon-button" aria-label="Página siguiente" title="Página siguiente" disabled={disabled || index >= lastIndex} onClick={() => onChange(index + 1)}>›</button>
-      <button type="button" className="icon-button" aria-label="Última página" title="Última página" disabled={disabled || index >= lastIndex} onClick={() => onChange(lastIndex)}>»</button>
-    </div>
-  </nav>;
 }
