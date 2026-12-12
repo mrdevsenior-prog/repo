@@ -7,9 +7,7 @@ metadata:
     app.kubernetes.io/component: frontend
     app.kubernetes.io/part-of: log-audit
 data:
-  # URL del Service de Spring Boot en el mismo namespace. Si está en otro,
-  # usa un nombre DNS resoluble desde el Pod, por ejemplo servicio.namespace.svc.
-  AUDIT_BACKEND_URL: "http://audit-query-monolith:8080"
+  AUDIT_BACKEND_URL: "https://npetapp-ist-poc-log-audit-producer.use4-tenant1.nonp.atlas.bns"
 ---
 apiVersion: apps/v1
 kind: Deployment

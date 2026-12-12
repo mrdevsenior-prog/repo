@@ -70,7 +70,7 @@ frontend/
 │           └── events/               # Tabla, detalle y editor de listas
 ├── vite.config.ts                   # Servidor local, proxy y salida del build
 ├── server.mjs                       # Servidor estático y proxy en producción
-├── Dockerfile                       # Imagen que usa la base pública de Node.js
+├── Dockerfile                       # Imagen de Node.js con registry configurable
 ├── Dockerfile.corporate             # Imágenes del entorno corporativo
 ├── pipeline.jenkins                 # Build, análisis e imagen corporativa
 ├── build.yaml                       # Estrategias de análisis de código
@@ -122,13 +122,17 @@ npm run serve
 Desde `frontend`, para probar con Docker Desktop y el backend en el equipo anfitrión:
 
 ```sh
-docker build -t log-audit-frontend:local .
+docker build --build-arg NODE_IMAGE=node:24-bookworm-slim \
+  --build-arg NPM_REGISTRY=https://registry.npmjs.org/ \
+  -t log-audit-frontend:local .
 docker run --rm -p 4200:8080 -e AUDIT_BACKEND_URL=http://host.docker.internal:8080 log-audit-frontend:local
 ```
 
 La imagen ejecuta Node como usuario sin privilegios en el puerto `8080`. Para Kubernetes independiente, ajusta la imagen del Deployment y la URL del Service de Spring Boot en el ConfigMap antes de aplicar [`deploy/kubernetes.yaml`](deploy/kubernetes.yaml).
 
 ### Entorno corporativo
+
+`Dockerfile` usa las imágenes de Node 24 y las dependencias npm de Artifactory para Compass con Kaniko. Por defecto, la imagen apunta al backend de IST. Puedes cambiar `NODE_IMAGE`, `NPM_REGISTRY` y `AUDIT_BACKEND_URL` con argumentos de build. El Deployment puede sobrescribir la URL del backend en tiempo de ejecución.
 
 `Dockerfile.corporate` recibe las referencias de las imágenes corporativas de Node 24 y distroless. BuildKit monta `.npmrc` y la CA corporativa durante `npm ci` y los mantiene fuera del contenido de la imagen final. [Secretos de BuildKit](https://docs.docker.com/build/building/secrets/)
 
